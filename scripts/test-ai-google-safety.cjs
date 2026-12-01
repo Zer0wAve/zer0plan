@@ -9,6 +9,7 @@ const vm = require("node:vm");
 const BAD = "LXY-🇺🇸美国01|流媒体|0.1x";
 const BAD_LA = "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x";
 const BAD_SG_HS = "LXY-🇸🇬新加坡高速02|BGP|CTCUCM";
+const BAD_JP_01 = "LXY-🇯🇵日本专线01|BGP|流媒体";
 const SAFE_US = "测试-🇺🇸美国干净01";
 const SAFE_US_BKUP = "LXYbkup-🇺🇸美国03|BGP|CTCUCM";
 const OUTSIDE_AI_BKUP = "PPGbkup-俄罗斯01";
@@ -73,6 +74,7 @@ for (const file of files) {
         mk(BAD),
         mk(BAD_LA),
         mk(BAD_SG_HS),
+        mk(BAD_JP_01),
         mk(SAFE_US),
         mk(SAFE_SG),
         mk(SAFE_JP),
@@ -84,7 +86,7 @@ for (const file of files) {
 
     for (const entry of ["AI服务", "谷歌服务"]) {
         const leaves = reachableLeaves(config, entry);
-        for (const badNode of [BAD, BAD_LA, BAD_SG_HS]) {
+        for (const badNode of [BAD, BAD_LA, BAD_SG_HS, BAD_JP_01]) {
             assert.ok(!leaves.has(badNode), `${file}: ${entry} 仍可达已知送中节点 ${badNode}`);
         }
         // 除 REJECT 外，所有可达叶子都必须是具体节点（不得出现 DIRECT）
@@ -195,8 +197,8 @@ assert.equal(
 );
 assert.equal(
     countRisk("ai-google-symptom-precaution"),
-    8,
-    "旁证预防条目数变了：NotebookLM/搜索旁证不得升级为确证 CN"
+    9,
+    "旁证预防条目数变了：NotebookLM/搜索/API地区报错不得升级为确证 CN"
 );
 assert.match(
     policySrc,
@@ -205,8 +207,8 @@ assert.match(
 );
 assert.match(
     policySrc,
-    /日本专线01[^\n]*\n\s*verification: "anonymous-web-probe-only"/,
-    "JP 专线只有匿名网页探测，不得标成真实模型验证"
+    /日本专线01[^\n]*\n\s*risk: "ai-google-symptom-precaution"/,
+    "JP 专线01 已复现 API 地区不支持，应列入 ai-google-symptom-precaution 排除名单"
 );
 for (const file of files) {
     const src = fs.readFileSync(file, "utf8");
@@ -217,5 +219,5 @@ for (const file of files) {
 console.log(
     "PASS: AI服务/谷歌服务 嵌套可达叶子均排除已登记风险节点（含默认入口与故障转移）；" +
         "普通入口仍可达该节点；安全池为空时 fail closed 到 REJECT；" +
-        "证据分级 2 确证 CN + 8 旁证预防，SG 真实模型 / JP 匿名网页标签正确"
+        "证据分级 2 确证 CN + 9 旁证预防，SG 真实模型验证，JP 专线01 已排除"
 );

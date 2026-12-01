@@ -79,6 +79,12 @@ export const AI_GOOGLE_EXCLUDED_NODES: readonly AiGoogleExcludedNode[] = [
         risk: "ai-google-symptom-precaution",
         evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/000",
     },
+    {
+        name: "LXY-🇯🇵日本专线01|BGP|流媒体",
+        risk: "ai-google-symptom-precaution",
+        evidence:
+            "2026-12-01 11:41Z AI故障转移 落到本节点后 agy-cli/gemini-4-neon (aicode/daily-cloudcode-pa) 复现 FAILED_PRECONDITION (400): User location is not supported for the API use",
+    },
 ];
 
 /** 实测确证出口为中国大陆的节点（有 aicode CN 判定 + 链路关联）。 */
@@ -88,9 +94,9 @@ export const GEOIP_CN_CONFIRMED_NODES: readonly string[] = AI_GOOGLE_EXCLUDED_NO
 
 /** 仅凭产品侧旁证排除的节点（未确证 CN，不得对外称「送中」）。 */
 export const AI_GOOGLE_SYMPTOM_PRECAUTION_NODES: readonly string[] =
-    AI_GOOGLE_EXCLUDED_NODES.filter(
-        (node) => node.risk === "ai-google-symptom-precaution"
-    ).map((node) => node.name);
+    AI_GOOGLE_EXCLUDED_NODES.filter((node) => node.risk === "ai-google-symptom-precaution").map(
+        (node) => node.name
+    );
 
 /**
  * 优先节点及其验证等级。排序即故障转移顺序，先 SG 后 JP（保持原顺序）。
@@ -113,12 +119,6 @@ export const AI_GOOGLE_PREFERRED_NODES: readonly AiGooglePreferredNode[] = [
         verification: "real-model-verified",
         evidence:
             "2026-11-27 NAS 自动故障转移下 agy-cli/gemini-4-neon HTTP 200 正常出文；notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com",
-    },
-    {
-        name: "LXY-🇯🇵日本专线01|BGP|流媒体",
-        verification: "anonymous-web-probe-only",
-        evidence:
-            "2026-11-27 仅匿名网页探测（notebooklm 重定向、searchdomaincheck 200）；未做真实模型出文验证",
     },
 ];
 
