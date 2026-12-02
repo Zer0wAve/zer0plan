@@ -339,10 +339,10 @@ https://github.com/powerfullz/override-rules
       );
       UNREACHABLE_NODES = [
         // cfyes.7770006.xyz（国内 DNS → 104.29.111.88，全端口不通）
+        // 2026-12-03 复测：本批已由 proxy-server-nameserver-policy 救回 02/07（移出本名单），
+        // 01/06 仍不稳定（真实请求 6/9），08/09 仍 0/9 —— 只移出两轮复测均 ≥8/9 的。
         "LXY-🇯🇵日本高速01|CTCU|0.5x",
-        "LXY-🇯🇵日本高速02|CTCU|0.5x",
         "LXY-🇯🇵日本高速06|BGP|CTCU",
-        "LXY-🇯🇵日本高速07|BGP|CTCU",
         "LXY-🇯🇵日本高速08|BGP|CTCU",
         "LXY-🇯🇵日本高速09|BGP|CTCU",
         // cfyes.777078.xyz（同上）

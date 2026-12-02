@@ -12,3 +12,10 @@ find-process-mode: strict
 dns:
   nameserver-policy:
     '+.day.app': '223.5.5.5'
+  # 入口域名定向解析（2026-12-03 实测，见 wsl.yaml 同名注释）：只对这三个节点入口
+  # 域名用 DoT 1.1.1.1 解析，绕开被国内 DNS 返回且全端口不可达的 CF anycast IP。
+  # 仅节点 server 域生效，不影响业务域名；不改全局 nameserver / fake-ip / 证书校验。
+  proxy-server-nameserver-policy:
+    '+.7770006.xyz': 'tls://1.1.1.1'
+    '+.777078.xyz': 'tls://1.1.1.1'
+    '+.7770008.xyz': 'tls://1.1.1.1'

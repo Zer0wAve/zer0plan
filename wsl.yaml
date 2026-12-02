@@ -15,6 +15,16 @@ external-ui: /home/hululu/workspace/mihomo/ui
 dns:
   nameserver-policy:
     '+.day.app': '223.5.5.5'
+  # 入口域名定向解析（2026-12-03 实测）：这三个节点入口域名在部分网络中会被国内
+  # DNS 返回 Cloudflare anycast 104.29.111.88 / 172.64.x，其中 104.29.111.88 的
+  # 80/443/2053/8443 全端口 TCP 超时 —— 表现为「一半节点持续超时」。换 DoT 1.1.1.1
+  # 解析得到 104.21.93.88，同一节点真实代理请求恢复（cf/discord/google 各 3 轮 8/9）。
+  # 只对三个入口域名生效，不动全局 nameserver / fake-ip；1.1.1.1 用 853 而非 443
+  # （本机 1.1.1.1:443 不可达，853 可达），且是 IP 直连无自举回环。
+  proxy-server-nameserver-policy:
+    '+.7770006.xyz': 'tls://1.1.1.1'
+    '+.777078.xyz': 'tls://1.1.1.1'
+    '+.7770008.xyz': 'tls://1.1.1.1'
 
 # 进程规则由主 JS 的 process=true 参数生成，避免重复插入。
 find-process-mode: strict
