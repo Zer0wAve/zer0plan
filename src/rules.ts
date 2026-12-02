@@ -16,6 +16,13 @@ const baseRules = (acgripGroup: string | undefined): string[] => [
     `RULE-SET,zer0direct,DIRECT`,
     `RULE-SET,ADBlock,${PROXY_GROUPS.AD_BLOCK}`,
     `RULE-SET,AdditionalFilter,${PROXY_GROUPS.AD_BLOCK}`,
+    // Discord 单独路由（2026-12-02）。原来 discord.com / discord.gg 由 GFWList 兜到
+    // `选择代理`→`故障转移`，而后者按 cp.cloudflare.com 每 15s 竞速换节点，
+    // 与「到 Discord 好不好」无关，且换节点会掐断 Gateway WS 长连接。
+    // 必须放在 StaticResources / GFWList 之前：实测 cdn.discordapp.com 会被
+    // StaticResources 先接走、discord.com 会被 GFWList 接走，两条都通向 选择代理。
+    // GEOSITE,discord 覆盖 discord.com/.gg/.app/.net/.media/discordstatus.com 等。
+    `GEOSITE,discord,${PROXY_GROUPS.DISCORD}`,
     // Narrow exceptions for service-owned assets also matched by generic CDN rules.
     `DOMAIN,cdn.openai.com,${PROXY_GROUPS.AI_SERVICE}`,
     `DOMAIN,status.claude.com,${PROXY_GROUPS.AI_SERVICE}`,
