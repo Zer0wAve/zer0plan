@@ -7,7 +7,11 @@ import {
     REJECT_TARGET,
     countriesMeta,
 } from "./constants";
-import { AI_GOOGLE_PREFERRED_NODE_NAMES, isAiGoogleExcludedNode } from "./node_policy";
+import {
+    AI_GOOGLE_PREFERRED_NODE_NAMES,
+    isAiGoogleExcludedNode,
+    isUnreachableNode,
+} from "./node_policy";
 import { parseCountries } from "./node_parser";
 import type { BuildProxyGroupsInput, GroupType, ProxyGroup, ProxyNode } from "./types";
 import { isNotNull } from "./utils";
@@ -105,6 +109,9 @@ export function buildProxyGroups({
     ]
         .filter(isNotNull)
         .filter((name) => !isAiGoogleExcludedNode(name))
+        // 死点不进自动池：fallback 只取第一个健康节点，把全灭节点排进来只是白占
+        // 探测预算，并让「首位」在复检窗口里反复落到不可达节点上。
+        .filter((name) => !isUnreachableNode(name))
         .filter((name, idx, arr) => arr.indexOf(name) === idx);
 
     // 优先节点置顶（SG 已用真实模型验证，JP 仅匿名网页探测；见 node_policy），
@@ -218,7 +225,9 @@ export function buildProxyGroups({
         ...telegramLowCostFirst,
         ...telegramRegular,
         ...bkupNodes.map((node) => node.name).filter(isNotNull),
-    ].filter((name, idx, arr) => arr.indexOf(name) === idx);
+    ]
+        .filter((name) => !isUnreachableNode(name))
+        .filter((name, idx, arr) => arr.indexOf(name) === idx);
 
     // 按实测名次重排：名单内的按名次，未列出的在原优先级后面（sort 稳定，相对顺序不变）。
     // 这一条就是"成功率高的排前面"的落地——fallback 只取第一个健康节点，谁在前面就用谁。
@@ -286,7 +295,9 @@ export function buildProxyGroups({
                 .filter(isNotNull)
         ),
         ...bkupNodes.map((node) => node.name).filter(isNotNull),
-    ].filter((name, idx, arr) => arr.indexOf(name) === idx);
+    ]
+        .filter((name) => !isUnreachableNode(name))
+        .filter((name, idx, arr) => arr.indexOf(name) === idx);
 
     const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
     const discordOrdered = [...discordCandidates].sort((a, b) => {

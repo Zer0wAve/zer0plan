@@ -127,6 +127,67 @@ export const AI_GOOGLE_PREFERRED_NODE_NAMES: readonly string[] = AI_GOOGLE_PREFE
     (node) => node.name
 );
 
+/**
+ * 实测「当前不可达」节点（与 AI/Google 出口风险无关，纯粹是链路事实）。
+ *
+ * 与 AI_GOOGLE_EXCLUDED_NODES 分开记：那份是「出口地区/风控」证据，这份是
+ * 「这台机器打不通这个节点」——两者原因不同，混写会让人下次误以为节点被风控封了。
+ *
+ * 判据（缺一不可）：
+ *  1. 客户端内核 `/proxies/<名>/delay` 对**至少两个不同目标**（探针 + 真实业务）连续失败；
+ *  2. 用 TCP/TLS 直连该节点 server:port 复现同一失败（排除「只是探针 URL 被墙」）；
+ *  3. 记录测量时间与目标，过期的条目要重新测，不要当成永久事实。
+ *
+ * 这些节点**不删除、不改名**（改名会破坏客户端已保存的选择缓存），只是不再进
+ * 自动选路的候选池（AI/Google/Discord/Telegram）。用户仍可在「手动选择」里看到并自测。
+ *
+ * 2026-12-03 01:0x 实测：54 个节点里 24 个三目标全灭、9 个间歇。其中 15 个集中在
+ * cfyes.7770006/777078/7770008.xyz —— 国内 DNS（alidns/doh.pub）把这三个域名解析到
+ * Cloudflare anycast 104.29.111.88（80/443/2053/8443 全端口 TCP 超时），而 1.1.1.1
+ * 解析到 104.21.93.88 时同一节点 WS 握手 101 正常。即「同一批节点，坏在解析出的那个 IP」。
+ * 换解析能救回它们，但那属于 DNS 层改动（影响所有代理 server 的解析路径），未在手机/NAS
+ * 链路上验证前不动，只在这里把死点从自动池摘掉。
+ */
+export const UNREACHABLE_NODES: readonly string[] = [
+    // cfyes.7770006.xyz（国内 DNS → 104.29.111.88，全端口不通）
+    "LXY-🇯🇵日本高速01|CTCU|0.5x",
+    "LXY-🇯🇵日本高速02|CTCU|0.5x",
+    "LXY-🇯🇵日本高速06|BGP|CTCU",
+    "LXY-🇯🇵日本高速07|BGP|CTCU",
+    "LXY-🇯🇵日本高速08|BGP|CTCU",
+    "LXY-🇯🇵日本高速09|BGP|CTCU",
+    // cfyes.777078.xyz（同上）
+    "LXY-🇺🇸美国高速01|CTCU|0.1x",
+    "LXY-🇺🇸美国高速02|CTCU|0.1x",
+    "LXY-🇺🇸美国高速03|CTCU|0.1x",
+    "LXY-🇺🇸美国高速04|CTCU|0.1x",
+    "LXY-🇺🇸美国高速05|CTCU|0.1x",
+    "LXY-🇬🇧英国伦敦01|CTCU|0.1x",
+    // cfyes.7770008.xyz（同上）
+    "LXY-🇸🇬新加坡高速06|BGP|CTCU",
+    "LXY-🇸🇬新加坡高速07|BGP|CTCU",
+    "LXY-🇸🇬新加坡高速08|BGP|CTCU",
+    // 香港住宅 IP 专线：aws-linkhy1..5 全部 TCP 不通（与 DNS 无关，直连即超时）
+    "LXY-🇭🇰香港专线01|BGP|住宅IP",
+    "LXY-🇭🇰香港专线02|BGP|住宅IP",
+    "LXY-🇭🇰香港专线03|BGP|住宅IP",
+    "LXY-🇭🇰香港专线04|BGP|住宅IP",
+    "LXY-🇭🇰香港专线05|BGP|住宅IP",
+    // 香港高速 01/02（aws-link1/2）
+    "LXY-🇭🇰香港高速01|BGP|CMCU",
+    "LXY-🇭🇰香港高速02|BGP|CMCU",
+    // 日本高速04（aws-link20）、台湾专线01
+    "LXY-🇯🇵日本高速04|BGP|CUCM",
+    "LXY-🇨🇳台湾专线01|BGP|流媒体",
+];
+
+const UNREACHABLE_SET = new Set(UNREACHABLE_NODES.map((name) => name.trim()));
+
+/** 是否为实测当前不可达节点（只用于把死点排除出自动选路池）。 */
+export function isUnreachableNode(name?: string | null): boolean {
+    return Boolean(name && UNREACHABLE_SET.has(name.trim()));
+}
+
 const EXCLUDED_SET = new Set(AI_GOOGLE_EXCLUDED_NODES.map((node) => node.name.trim()));
 
 /** 是否为已登记风险节点（AI / Google 排除；不等于已确证送中）。 */

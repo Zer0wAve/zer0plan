@@ -252,10 +252,13 @@ https://github.com/powerfullz/override-rules
   });
 
   // src/node_policy.ts
+  function isUnreachableNode(name) {
+    return Boolean(name && UNREACHABLE_SET.has(name.trim()));
+  }
   function isAiGoogleExcludedNode(name) {
     return Boolean(name && EXCLUDED_SET.has(name.trim()));
   }
-  var AI_GOOGLE_EXCLUDED_NODES, GEOIP_CN_CONFIRMED_NODES, AI_GOOGLE_SYMPTOM_PRECAUTION_NODES, AI_GOOGLE_PREFERRED_NODES, AI_GOOGLE_PREFERRED_NODE_NAMES, EXCLUDED_SET;
+  var AI_GOOGLE_EXCLUDED_NODES, GEOIP_CN_CONFIRMED_NODES, AI_GOOGLE_SYMPTOM_PRECAUTION_NODES, AI_GOOGLE_PREFERRED_NODES, AI_GOOGLE_PREFERRED_NODE_NAMES, UNREACHABLE_NODES, UNREACHABLE_SET, EXCLUDED_SET;
   var init_node_policy = __esm({
     "src/node_policy.ts"() {
       "use strict";
@@ -334,6 +337,39 @@ https://github.com/powerfullz/override-rules
       AI_GOOGLE_PREFERRED_NODE_NAMES = AI_GOOGLE_PREFERRED_NODES.map(
         (node) => node.name
       );
+      UNREACHABLE_NODES = [
+        // cfyes.7770006.xyz（国内 DNS → 104.29.111.88，全端口不通）
+        "LXY-🇯🇵日本高速01|CTCU|0.5x",
+        "LXY-🇯🇵日本高速02|CTCU|0.5x",
+        "LXY-🇯🇵日本高速06|BGP|CTCU",
+        "LXY-🇯🇵日本高速07|BGP|CTCU",
+        "LXY-🇯🇵日本高速08|BGP|CTCU",
+        "LXY-🇯🇵日本高速09|BGP|CTCU",
+        // cfyes.777078.xyz（同上）
+        "LXY-🇺🇸美国高速01|CTCU|0.1x",
+        "LXY-🇺🇸美国高速02|CTCU|0.1x",
+        "LXY-🇺🇸美国高速03|CTCU|0.1x",
+        "LXY-🇺🇸美国高速04|CTCU|0.1x",
+        "LXY-🇺🇸美国高速05|CTCU|0.1x",
+        "LXY-🇬🇧英国伦敦01|CTCU|0.1x",
+        // cfyes.7770008.xyz（同上）
+        "LXY-🇸🇬新加坡高速06|BGP|CTCU",
+        "LXY-🇸🇬新加坡高速07|BGP|CTCU",
+        "LXY-🇸🇬新加坡高速08|BGP|CTCU",
+        // 香港住宅 IP 专线：aws-linkhy1..5 全部 TCP 不通（与 DNS 无关，直连即超时）
+        "LXY-🇭🇰香港专线01|BGP|住宅IP",
+        "LXY-🇭🇰香港专线02|BGP|住宅IP",
+        "LXY-🇭🇰香港专线03|BGP|住宅IP",
+        "LXY-🇭🇰香港专线04|BGP|住宅IP",
+        "LXY-🇭🇰香港专线05|BGP|住宅IP",
+        // 香港高速 01/02（aws-link1/2）
+        "LXY-🇭🇰香港高速01|BGP|CMCU",
+        "LXY-🇭🇰香港高速02|BGP|CMCU",
+        // 日本高速04（aws-link20）、台湾专线01
+        "LXY-🇯🇵日本高速04|BGP|CUCM",
+        "LXY-🇨🇳台湾专线01|BGP|流媒体"
+      ];
+      UNREACHABLE_SET = new Set(UNREACHABLE_NODES.map((name) => name.trim()));
       EXCLUDED_SET = new Set(AI_GOOGLE_EXCLUDED_NODES.map((node) => node.name.trim()));
     }
   });
@@ -486,7 +522,7 @@ https://github.com/powerfullz/override-rules
       ...aiPreferredCountries.flatMap(
         (country) => (bkupCountries[country] || []).map((node) => node.name)
       )
-    ].filter(isNotNull).filter((name) => !isAiGoogleExcludedNode(name)).filter((name, idx, arr) => arr.indexOf(name) === idx);
+    ].filter(isNotNull).filter((name) => !isAiGoogleExcludedNode(name)).filter((name) => !isUnreachableNode(name)).filter((name, idx, arr) => arr.indexOf(name) === idx);
     const aiSafeSet = new Set(aiRawSafeProxies);
     const verifiedFirst = AI_GOOGLE_PREFERRED_NODE_NAMES.filter((name) => aiSafeSet.has(name));
     const dedicatedNext = aiRawSafeProxies.filter(
@@ -546,7 +582,7 @@ https://github.com/powerfullz/override-rules
       ...telegramLowCostFirst,
       ...telegramRegular,
       ...bkupNodes.map((node) => node.name).filter(isNotNull)
-    ].filter((name, idx, arr) => arr.indexOf(name) === idx);
+    ].filter((name) => !isUnreachableNode(name)).filter((name, idx, arr) => arr.indexOf(name) === idx);
     const measuredRank = new Map(TELEGRAM_MEASURED_ORDER.map((name, i) => [name, i]));
     const telegramOrdered = [...telegramPool].sort((a, b) => {
       const ia = measuredRank.get(a) ?? Number.MAX_SAFE_INTEGER;
@@ -603,7 +639,7 @@ https://github.com/powerfullz/override-rules
         (country) => (countryNodes[country] || []).filter((node) => isMainPoolNode(node) && !isExperimental(node)).map((node) => node.name).filter(isNotNull)
       ),
       ...bkupNodes.map((node) => node.name).filter(isNotNull)
-    ].filter((name, idx, arr) => arr.indexOf(name) === idx);
+    ].filter((name) => !isUnreachableNode(name)).filter((name, idx, arr) => arr.indexOf(name) === idx);
     const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
     const discordOrdered = [...discordCandidates].sort((a, b) => {
       const ia = discordRank.get(a) ?? Number.MAX_SAFE_INTEGER;
