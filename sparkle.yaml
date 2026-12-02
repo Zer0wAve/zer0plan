@@ -12,10 +12,9 @@ find-process-mode: strict
 dns:
   nameserver-policy:
     '+.day.app': '223.5.5.5'
-  # 入口域名定向解析（2026-12-03 实测，见 wsl.yaml 同名注释）：只对这三个节点入口
-  # 域名用 DoT 1.1.1.1 解析，绕开被国内 DNS 返回且全端口不可达的 CF anycast IP。
-  # 仅节点 server 域生效，不影响业务域名；不改全局 nameserver / fake-ip / 证书校验。
-  proxy-server-nameserver-policy:
-    '+.7770006.xyz': 'tls://1.1.1.1'
-    '+.777078.xyz': 'tls://1.1.1.1'
-    '+.7770008.xyz': 'tls://1.1.1.1'
+# 注意：**不要在本文件写 proxy-server-nameserver-policy**。Sparkle 开了 controlDns，
+# 它用 GUI 自己的 mihomo.yaml 整体改写 dns 段，那里 `proxy-server-nameserver: []`；
+# 而 mihomo 规定 policy 与空 proxy-server-nameserver 同时存在会直接拒绝加载
+# （"disallow empty proxy-server-nameserver when policy is set"）。
+# 写在这里会在下一次订阅重建时把 Windows 内核搞成起不来。定向解析改由
+# AppData/Roaming/Sparkle/mihomo.yaml（GUI 控制文件）承载，见技能说明。
