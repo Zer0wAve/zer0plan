@@ -86,9 +86,9 @@ def verify_cloud(sha, snapshot):
         for f in CONSUMERS:
             endpoint=SUBSTORE+key+'/api/file/'+f
             try:
-                content=fetch(endpoint)
-            except RuntimeError:
                 content=fetch(endpoint+'?cachebust='+str(time.time_ns()))
+            except RuntimeError:
+                content=fetch(endpoint)
             c=yaml.safe_load(content)
             validate(c,snapshot)
             # The iOS YAML overlay appends Homesweethome after JS has generated its pools.
