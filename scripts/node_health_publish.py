@@ -30,11 +30,14 @@ def git(cwd, *args, network=False):
 
 
 def fetch(url):
-    p = subprocess.run(['curl','-q','--noproxy','','-x',PROXY,'-fsS','--max-time','18',url],
-                       capture_output=True, timeout=20)
-    if p.returncode:
-        raise RuntimeError(f'cloud fetch returned {p.returncode}; readback pending')
-    return p.stdout
+    routes = (None, PROXY)
+    for proxy in routes:
+        route = ['--noproxy','*'] if proxy is None else ['--noproxy','','-x',proxy]
+        p = subprocess.run(['curl','-q',*route,'-fsS','--max-time','18',url],
+                           capture_output=True, timeout=20)
+        if p.returncode == 0 and p.stdout:
+            return p.stdout
+    raise RuntimeError(f'cloud fetch returned {p.returncode}; readback pending')
 
 
 def groups(c):
