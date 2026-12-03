@@ -82,7 +82,9 @@ def verify_cloud(sha, snapshot):
         for f in CONSUMERS:
             c=yaml.safe_load(fetch(SUBSTORE+key+'/api/file/'+f+'?cachebust='+str(time.time_ns())))
             validate(c,snapshot)
-            want = groups(render(js,c['proxies'],process=f=='desktop_noflw',mobile=f!='desktop_noflw'))
+            # The iOS YAML overlay appends Homesweethome after JS has generated its pools.
+            inputs = [node for node in c['proxies'] if f == 'desktop_noflw' or node['name'] != 'Homesweethome']
+            want = groups(render(js,inputs,process=f=='desktop_noflw',mobile=f!='desktop_noflw'))
             got = groups(c)
             for group in ('手动选择','故障转移','LXY待复测','Video','Telegram','Discord','Google故障转移','AI故障转移','tagss专线'):
                 if got.get(group, {}).get('proxies', []) != want.get(group, {}).get('proxies', []):
