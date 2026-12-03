@@ -35,6 +35,10 @@ const baseRules = (acgripGroup: string | undefined): string[] => [
     ...["ajax", "fonts", "chart", "safebrowsing"].map(
         (service) => `DOMAIN,${service}.googleapis.com,${PROXY_GROUPS.GOOGLE}`
     ),
+    `DOMAIN-SUFFIX,gstatic.com,${PROXY_GROUPS.GOOGLE}`,
+    `DOMAIN-SUFFIX,googlevideo.com,${PROXY_GROUPS.VIDEO}`,
+    `DOMAIN-SUFFIX,ytimg.com,${PROXY_GROUPS.VIDEO}`,
+    `GEOSITE,telegram,${PROXY_GROUPS.TELEGRAM}`,
     `RULE-SET,StaticResources,${PROXY_GROUPS.STATIC_RESOURCES}`,
     `RULE-SET,CDNResources,${PROXY_GROUPS.STATIC_RESOURCES}`,
     `RULE-SET,AdditionalCDNResources,${PROXY_GROUPS.STATIC_RESOURCES}`,
@@ -45,7 +49,6 @@ const baseRules = (acgripGroup: string | undefined): string[] => [
     `GEOSITE,category-ai-!cn,${PROXY_GROUPS.AI_SERVICE}`,
     `RULE-SET,BiliIntl,${PROXY_GROUPS.BILIBILI}`,
     `GEOSITE,youtube,${PROXY_GROUPS.VIDEO}`,
-    `GEOSITE,telegram,${PROXY_GROUPS.TELEGRAM}`,
     `GEOIP,telegram,${PROXY_GROUPS.TELEGRAM},no-resolve`,
     `GEOSITE,xbox,${PROXY_GROUPS.XBOX}`,
     `GEOSITE,github,${PROXY_GROUPS.GITHUB}`,

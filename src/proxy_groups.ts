@@ -1,7 +1,6 @@
 import {
     CDN_URL,
     SPEEDTEST_URL,
-    LOW_COST_NODE_MATCHER,
     NODE_SUFFIX,
     PROXY_GROUPS,
     REJECT_TARGET,
@@ -9,10 +8,7 @@ import {
     TAGSS_MEASURED_ORDER,
     countriesMeta,
 } from "./constants";
-import {
-    isUnreachableNode,
-} from "./node_policy";
-import { parseCountries } from "./node_parser";
+
 import type { BuildProxyGroupsInput, GroupType, ProxyGroup, ProxyNode } from "./types";
 import { isNotNull } from "./utils";
 
@@ -85,7 +81,6 @@ function buildTagssOrdered(tagssNodes: ProxyNode[], maxMembers: number): string[
 }
 
 export function buildProxyGroups({
-    regexFilter,
     groupType,
     countryNames,
     countryNodes,
@@ -98,7 +93,6 @@ export function buildProxyGroups({
     defaultProxies,
     defaultProxiesDirect,
     defaultSelector,
-    defaultFallback,
     frontProxySelector,
     telegramManual,
 }: BuildProxyGroupsInput): ProxyGroup[] {
@@ -146,10 +140,9 @@ export function buildProxyGroups({
             });
     })();
 
-    // Telegram 组 = fallback，成员是具体节点（按国家优先级展开），最后兜底 故障转移。
+    // Telegram 组 = fallback，成员是具体 LXY 节点；无 LXY 时不借用 TagSS。
     // 绝不把 SELECT/竞速组放在首位：select 组永远不会“健康检查失败”，会导致 fallback
     // 永远卡在竞速选出的坏节点上（曾实测卡大半天，Telegram 消息发不出）。
-    // 具体节点命中→持续使用（不打断 MTProto 长连接）；全失效→经 故障转移(含 bkup) 逃生。
     // 2026-11-28：订阅主力从花云换成 LXY 后，HK 住宅 IP / HK 高速01·02 / JP CTCU 全线阵亡，
     // 新加坡（BGP 专线+高速）是唯一 6/6 全通的整片，故新加坡提到第一位。
     const telegramPreferredCountries = ["新加坡", "日本", "香港", "美国", "台湾"];
@@ -199,7 +192,7 @@ export function buildProxyGroups({
     // 每个优先国家内的候选节点（实验性节点仅在手机手动模式下纳入）。
     const telegramCandidatesByCountry = telegramPreferredCountries.map((country) =>
         (countryNodes[country] || [])
-            .filter((node) => isMainPoolNode(node) && (telegramManual || !isExperimental(node)))
+            .filter((node) => node.name?.startsWith("LXY-") && (telegramManual || !isExperimental(node)))
             .sort((a, b) => {
                 // 国家内优先级：实验性(低倍率) > 高级 > 标准
                 const rank = (node: ProxyNode) =>
@@ -221,16 +214,14 @@ export function buildProxyGroups({
         .map((node) => node.name)
         .filter(isNotNull);
 
-    // 候选池 = 花云候选（低倍率在前 + 国家优先级）+ bkup（LXY，另一家线路），去重。
+    // 候选池 = LXY 优先地区 + 其他地区 LXY，去重。
     // bkup 必须作为**具体节点**直接排进来：末尾塞「故障转移」组不会降级逃生
     // （fallback 里嵌组，子组只剩死节点时父组仍停在子组上，2026-10-30 实测确认）。
     const telegramPool = [
         ...telegramLowCostFirst,
         ...telegramRegular,
-        ...bkupNodes.map((node) => node.name).filter(isNotNull),
-    ]
-        .filter((name) => !isUnreachableNode(name))
-        .filter((name, idx, arr) => arr.indexOf(name) === idx);
+        ...nonLandingNodes.filter((node) => node.name?.startsWith("LXY-") && !isExperimental(node)).map((node) => node.name).filter(isNotNull),
+    ].filter((name, idx, arr) => arr.indexOf(name) === idx);
 
     // 按实测名次重排：名单内的按名次，未列出的在原优先级后面（sort 稳定，相对顺序不变）。
     // 这一条就是"成功率高的排前面"的落地——fallback 只取第一个健康节点，谁在前面就用谁。
@@ -246,7 +237,7 @@ export function buildProxyGroups({
     const TELEGRAM_MAX_MEMBERS = 20;
     const telegramProxies = telegramOrdered.length
         ? telegramOrdered.slice(0, TELEGRAM_MAX_MEMBERS)
-        : [PROXY_GROUPS.FALLBACK];
+        : [REJECT_TARGET];
 
     // ── Discord 组（2026-12-02 新增）────────────────────────────────────────
     // 症状：Hermes 网关 Discord「时好时坏」——REST 发消息偶发 Connection timeout、
@@ -300,9 +291,7 @@ export function buildProxyGroups({
                 .filter(isNotNull)
         ),
         ...bkupNodes.map((node) => node.name).filter(isNotNull),
-    ]
-        .filter((name) => !isUnreachableNode(name))
-        .filter((name, idx, arr) => arr.indexOf(name) === idx);
+    ].filter((name, idx, arr) => arr.indexOf(name) === idx);
 
     const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
     const discordOrderedLxy = [...discordLxyCandidates].sort((a, b) => {
@@ -319,6 +308,33 @@ export function buildProxyGroups({
     ];
     const discordFinal = discordProxies.length ? discordProxies : [PROXY_GROUPS.FALLBACK];
 
+    const regularNames = nonLandingNodes
+        .filter((node) => !/bkup/i.test(node.name || ""))
+        .map((node) => node.name)
+        .filter(isNotNull);
+    const backupNames = bkupNodes.map((node) => node.name).filter(isNotNull);
+    const generalPool = (skipHongKong: boolean) => {
+        const hongKong = new Set((countryNodes["香港"] || []).map((node) => node.name));
+        const pool = [...new Set([
+            ...countryNames.filter((country) => !skipHongKong || country !== "香港")
+                .flatMap((country) => countryNodes[country].map((node) => node.name).filter(isNotNull)),
+            ...regularNames.filter((name) => !skipHongKong || !hongKong.has(name)),
+            ...backupNames,
+        ])];
+        return pool.length ? pool : [REJECT_TARGET];
+    };
+    // Low-rate outlets that reached both YouTube and the download probe, followed by normal LXY.
+    const bulkRank = new Map([
+        "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
+        "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
+        "LXY-🇬🇧英国伦敦02|流媒体|0.1x",
+        "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
+        "LXY-🇺🇸美国04|流媒体|0.1x",
+    ].map((name, index) => [name, index]));
+    const bulkMembers = regularNames.filter((name) => name.startsWith("LXY-"))
+        .sort((a, b) => (bulkRank.get(a) ?? Infinity) - (bulkRank.get(b) ?? Infinity))
+        .slice(0, 12);
+
     const groups: Array<ProxyGroup | null> = [
         // 1. 选择代理
         {
@@ -332,13 +348,9 @@ export function buildProxyGroups({
             name: PROXY_GROUPS.MANUAL,
             icon: `${CDN_URL}/gh/shindgewongxj/WHATSINStash@master/icon/select.png`,
             type: "select",
-            proxies: [
-                ...nonLandingNodes
-                    .filter((n) => n.name && !/bkup/i.test(n.name))
-                    .map((n) => n.name!)
-                    .filter(isNotNull),
-                ...(hasBkup ? [PROXY_GROUPS.BKUP] : []),
-            ],
+            proxies: regularNames.length || hasBkup
+                ? [...regularNames, ...(hasBkup ? [PROXY_GROUPS.BKUP] : [])]
+                : [REJECT_TARGET],
         },
         // 3. 自动选择
         {
@@ -346,7 +358,7 @@ export function buildProxyGroups({
             icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Auto.png`,
             type: "url-test",
             url: SPEEDTEST_URL,
-            proxies: defaultFallback,
+            proxies: generalPool(false),
             interval: 60,
             tolerance: 20,
             lazy: true,
@@ -358,11 +370,8 @@ export function buildProxyGroups({
             icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Available_1.png`,
             type: "fallback",
             url: SPEEDTEST_URL,
-            proxies: [
-                ...defaultFallback.filter((p) => p !== `香港${NODE_SUFFIX}`),
-                ...(hasBkup ? [PROXY_GROUPS.BKUP] : []),
-            ],
-            interval: 15,
+            proxies: generalPool(true),
+            interval: 60,
             timeout: 2500,
             "max-failed-times": 1,
             tolerance: 20,
@@ -489,22 +498,21 @@ export function buildProxyGroups({
         {
             name: PROXY_GROUPS.VIDEO,
             icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/YouTube.png`,
-            type: "select",
-            proxies: defaultProxies,
+            type: "fallback",
+            url: "https://www.youtube.com/generate_204",
+            "expected-status": "204",
+            interval: 120,
+            timeout: 5000,
+            lazy: true,
+            proxies: bulkMembers.length ? bulkMembers : [REJECT_TARGET],
         },
         // 地区节点 (dynamic, placed between Video and LOW_COST)
         ...countryNames.map((country) => {
             const meta = countriesMeta[country];
             if (!meta) return null;
-            const nodeSource = regexFilter
-                ? {
-                      "include-all": true as const,
-                      filter: meta.pattern,
-                      ...(meta.excludePattern ? { "exclude-filter": meta.excludePattern } : {}),
-                  }
-                : {
-                      proxies: countryNodes[country]?.map((n) => n.name).filter(isNotNull),
-                  };
+            const nodeSource = {
+                proxies: countryNodes[country]?.map((n) => n.name).filter(isNotNull),
+            };
             return buildGroupByType({
                 name: `${country}${NODE_SUFFIX}`,
                 icon: meta.icon,
@@ -513,19 +521,14 @@ export function buildProxyGroups({
             });
         }),
         // 15. 低倍率节点 (conditional)
-        lowCostNodes.length > 0 || regexFilter
+        lowCostNodes.length > 0
             ? buildGroupByType({
                   name: PROXY_GROUPS.LOW_COST,
                   icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Lab.png`,
                   groupType,
-                  nodeSource: !regexFilter
-                      ? {
-                            proxies: lowCostNodes.map((node) => node.name).filter(isNotNull),
-                        }
-                      : {
-                            "include-all": true as const,
-                            filter: LOW_COST_NODE_MATCHER.pattern,
-                        },
+                  nodeSource: {
+                      proxies: lowCostNodes.map((node) => node.name).filter(isNotNull),
+                  },
               })
             : null,
         // 15b. 备用节点 (conditional, url-test). 预热 bkup，避免外层故障转移进入时才开始测速。

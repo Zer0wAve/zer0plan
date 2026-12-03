@@ -146,7 +146,7 @@ export const AI_GOOGLE_PREFERRED_NODE_NAMES: readonly string[] = AI_GOOGLE_PREFE
  *  3. 记录测量时间与目标，过期的条目要重新测，不要当成永久事实。
  *
  * 这些节点**不删除、不改名**（改名会破坏客户端已保存的选择缓存），只是不再进
- * 自动选路的候选池（AI/Google/Discord/Telegram）。用户仍可在「手动选择」里看到并自测。
+ * 自动池、地区组与常用手选组。仍保留原始节点供 GLOBAL 诊断。
  *
  * 2026-12-03 01:0x 实测：54 个节点里 24 个三目标全灭、9 个间歇。其中 15 个集中在
  * cfyes.7770006/777078/7770008.xyz —— 国内 DNS（alidns/doh.pub）把这三个域名解析到

@@ -1,0 +1,31 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const live = 'LXY-🇬🇧英国伦敦01|流媒体|0.1x';
+const dead = 'LXY-🇺🇸美国高速01|CTCU|0.1x';
+const rare = 'LXY-德国购物';
+const tag = 'TAG-新加坡 fixture';
+for (const file of ['mainline.js', 'mainline.min.js']) {
+    const ctx = vm.createContext({ $arguments: { process: 'true', regex: 'true' } });
+    vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), ctx);
+    const render = (names) => ctx.main({ proxies: names.map((name) => ({ name })) });
+    const c = render([live, dead, rare, tag]);
+    const members = (name, config = c) => Array.from(config['proxy-groups'].find((g) => g.name === name).proxies);
+    const before = (rule, anchor) => {
+        assert.ok(c.rules.includes(rule), `missing ${rule}`);
+        assert.ok(c.rules.indexOf(rule) < c.rules.findIndex((r) => r.startsWith(anchor)), `priority ${rule}`);
+    };
+    before('DOMAIN-SUFFIX,gstatic.com,谷歌服务', 'RULE-SET,StaticResources,');
+    before('DOMAIN-SUFFIX,googlevideo.com,Video', 'RULE-SET,StaticResources,');
+    assert.deepEqual(members('Video'), [live, rare]);
+    assert.deepEqual(members('Telegram'), [live, rare]);
+    assert.ok(members('手动选择').includes(rare));
+    assert.ok(c.proxies.some((n) => n.name === dead));
+    for (const name of ['手动选择', '故障转移', '自动选择', '低倍率节点']) {
+        assert.ok(!members(name).includes(dead), `${name} leaks dead node`);
+    }
+    assert.deepEqual(members('Video', render([tag])), ['REJECT']);
+    assert.deepEqual(members('Telegram', render([tag])), ['REJECT']);
+}
+console.log('LXY routing and asset-priority contracts passed');

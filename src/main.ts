@@ -12,7 +12,7 @@ https://github.com/powerfullz/override-rules
 - keepalive: 启用 tcp-keep-alive（默认 false）
 - fakeip: DNS 使用 FakeIP 模式（默认 true；传 false 时为 RedirHost）
 - threshold: 地区节点数量小于该值时不显示分组 (默认 0)
-- regex: 使用正则过滤模式（include-all + filter）写入各地区代理组，而非直接枚举节点名称（默认 false）
+- regex: 仅保留前置代理兼容行为；地区组与低倍率组显式枚举，避免吸入 TagSS 或已知死点。
 - process: 加入桌面端 PROCESS-NAME 直连规则（默认 false；iOS Stash 保持关闭）
 - telegram: 传 manual 时 Telegram 组纳入「实验性」低倍率节点并置顶（手机在 Telegram 内看视频省流量；默认排除）
 
@@ -31,6 +31,7 @@ import {
     partitionTagssNodes,
 } from "./node_parser";
 import { buildRules } from "./rules";
+import { isUnreachableNode } from "./node_policy";
 import { ruleProviders } from "./rule_providers";
 import { buildDns, snifferConfig } from "./dns";
 import { buildTunConfig } from "./tun";
@@ -75,10 +76,12 @@ function main(config: ClashConfig): ClashConfig {
     }
     // tagss 专线节点先摘出来：不参与地区/bkup/低倍率分组，只进 AI/Google 池与 Discord 队尾。
     const { tagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
-    const { landingNodes, nonLandingNodes } = parseNodesByLanding(regularNodes);
+    // Keep raw nodes available in GLOBAL, but never offer known dead nodes in everyday pools.
+    const eligibleNodes = regularNodes.filter((node) => !isUnreachableNode(node.name));
+    const { landingNodes, nonLandingNodes } = parseNodesByLanding(eligibleNodes);
     const landing = landingNodes.length > 0 && nonLandingNodes.length > 0;
     // 无落地节点时也只从 regularNodes 分组，不能回落到 config.proxies（会把 tagss 吸进地区组）。
-    const effectiveNodes = landing ? nonLandingNodes : regularNodes;
+    const effectiveNodes = landing ? nonLandingNodes : eligibleNodes;
     const { bkupNodes, activeNodes } = parseBkupNodes(effectiveNodes);
     const countryNodes = parseCountries(activeNodes);
     const lowCostNodes = parseLowCost(activeNodes);

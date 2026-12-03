@@ -21,7 +21,7 @@ export function buildBaseLists({
     hasTagss,
 }: BuildBaseListsInput): BaseLists {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
-    const lowCost = lowCostNodes.length > 0 || regexFilter;
+    const lowCost = lowCostNodes.length > 0;
     // tagss专线 手选组入口：有 tagss 节点时挂进 选择代理，用户可临时把全局出口切到指定地区。
     const tagssEntry = hasTagss ? [PROXY_GROUPS.TAGSS_SELECT] : [];
 

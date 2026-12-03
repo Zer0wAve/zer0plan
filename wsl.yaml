@@ -28,3 +28,11 @@ dns:
 
 # 进程规则由主 JS 的 process=true 参数生成，避免重复插入。
 find-process-mode: strict
+
+# Explicit opt-in for local heavy downloads; never opens a LAN port.
+listeners:
+  - name: lxy-bulk-download
+    type: http
+    listen: 127.0.0.1
+    port: 15406
+    proxy: Video
