@@ -5,11 +5,11 @@ import {
     NODE_SUFFIX,
     PROXY_GROUPS,
     REJECT_TARGET,
+    TAGSS_EXCLUDED_NODES,
+    TAGSS_MEASURED_ORDER,
     countriesMeta,
 } from "./constants";
 import {
-    AI_GOOGLE_PREFERRED_NODE_NAMES,
-    isAiGoogleExcludedNode,
     isUnreachableNode,
 } from "./node_policy";
 import { parseCountries } from "./node_parser";
@@ -58,6 +58,32 @@ function buildGroupByType({
     }
 }
 
+const TAGSS_EXCLUDED_SET = new Set(TAGSS_EXCLUDED_NODES.map((name) => name.trim()));
+
+/** tagss 节点内：实测排除（Tor 出口段 / 地区不受支持 / 实验节点）。 */
+function isTagssExcluded(name: string): boolean {
+    return TAGSS_EXCLUDED_SET.has(name.trim());
+}
+
+/**
+ * 构造 tagss 专线有序候选：按实测名次排序，未列出的新节点追加在队尾；
+ * 排除名单内的节点不进任何池。
+ */
+function buildTagssOrdered(tagssNodes: ProxyNode[], maxMembers: number): string[] {
+    const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
+    const ordered = [...tagssNodes]
+        .map((node) => node.name)
+        .filter(isNotNull)
+        .filter((name) => !isTagssExcluded(name))
+        .filter((name, idx, arr) => arr.indexOf(name) === idx)
+        .sort((a, b) => {
+            const ia = rank.get(a) ?? Number.MAX_SAFE_INTEGER;
+            const ib = rank.get(b) ?? Number.MAX_SAFE_INTEGER;
+            return ia - ib;
+        });
+    return ordered.length ? ordered.slice(0, maxMembers) : [];
+}
+
 export function buildProxyGroups({
     regexFilter,
     groupType,
@@ -68,6 +94,7 @@ export function buildProxyGroups({
     nonLandingNodes,
     landing,
     landingNodes,
+    tagssNodes,
     defaultProxies,
     defaultProxiesDirect,
     defaultSelector,
@@ -79,69 +106,45 @@ export function buildProxyGroups({
     const hasHK = countryNames.includes("香港");
     const hasBkup = bkupNodes.length > 0;
 
-    // AI 与 Google 共用的安全出口池：只放具体节点，绝不嵌地区组/低倍率组/故障转移/
-    // 选择代理——那些组会把已登记风险节点重新带回来（美国01 就是这么被选中的）。
-    // 仅列入 OpenAI、Anthropic 与 Gemini API 当前均明确支持的保守地区。
-    // 故意排除香港、台湾、俄罗斯与 DIRECT，避免 AI 服务触发地区限制或出口漂移。
-    const aiPreferredCountries = [
-        "美国",
-        "新加坡",
-        "日本",
-        "韩国",
-        "加拿大",
-        "英国",
-        "德国",
-        "法国",
-        "澳大利亚",
-    ];
+    // ── tagss 专线池（2026-12-03）：AI / Google 的唯一自动出口 ──────────────────
+    // 背景：LXY 多数出口被 Google 送中或触发风控，账号有被封风险；tagss 月流量 250G
+    // 专门留给 Google / AI 套餐。实测（隔离实例，每节点 3 轮 generate_204 + notebooklm）：
+    //   - 第一梯队：新加坡 03/02/01（315/364/564ms，SG 出口，notebooklm 301 正常）
+    //   - 美国：洛杉矶 04 最稳（827ms，3/3），03/05/06、盐湖城次之
+    //   - 排除：日本 1x（出口 185.220.239.x Tor 段）、德国（notebooklm location=unsupported）、
+    //     美国实验节点
+    // fallback 只取第一个健康节点 → 顺序即体验；未列出的新节点排在队尾等下一轮实测。
+    // 方案 A（用户 2026-12-03 确认）：AI/Google 池纯 tagss，tagss 全挂则 REJECT，
+    // 绝不回落到 LXY / 通用地区组 / DIRECT —— 宁可断也不冒账号风控。
+    const TAGSS_MAX_MEMBERS = 20;
+    const tagssOrdered = buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
+    const tagssPool = tagssOrdered.length > 0 ? tagssOrdered : [REJECT_TARGET];
 
-    // 已登记风险节点（确证 CN 或 AI/Google 旁证，见 node_policy）对 AI/Google 不可用，
-    // 但仍保留在 proxies 和普通组里。
-    const bkupCountries = parseCountries(bkupNodes);
-    const aiRawSafeProxies = [
-        ...aiPreferredCountries.flatMap((country) =>
-            (countryNodes[country] || []).map((node) => node.name)
-        ),
-        // Apply the same country policy to backup leaves without affecting the ordinary bkup group.
-        ...aiPreferredCountries.flatMap((country) =>
-            (bkupCountries[country] || []).map((node) => node.name)
-        ),
-    ]
-        .filter(isNotNull)
-        .filter((name) => !isAiGoogleExcludedNode(name))
-        // 死点不进自动池：fallback 只取第一个健康节点，把全灭节点排进来只是白占
-        // 探测预算，并让「首位」在复检窗口里反复落到不可达节点上。
-        .filter((name) => !isUnreachableNode(name))
-        .filter((name, idx, arr) => arr.indexOf(name) === idx);
+    // AI 与 Google 共用同一 tagss 池（同一证据分级）。
+    const aiSafeMembers = tagssPool;
+    const googleSafeProxies = tagssPool;
 
-    // 优先节点置顶（SG 已用真实模型验证，JP 仅匿名网页探测；见 node_policy），
-    // 再按专线优先、最后其余安全池节点，避免 fallback 先落到死节点或未测低倍率节点。
-    const aiSafeSet = new Set(aiRawSafeProxies);
-    const verifiedFirst = AI_GOOGLE_PREFERRED_NODE_NAMES.filter((name) => aiSafeSet.has(name));
-    const dedicatedNext = aiRawSafeProxies.filter(
-        (name) => name.includes("专线") && !verifiedFirst.includes(name)
-    );
-    const remainingSafe = aiRawSafeProxies.filter(
-        (name) => !verifiedFirst.includes(name) && !dedicatedNext.includes(name)
-    );
-    const aiSafeProxies = [...verifiedFirst, ...dedicatedNext, ...remainingSafe];
-
-    // 安全池为空时 fail closed：REJECT，绝不回落到通用地区组、选择代理或 DIRECT。
-    const aiSafeMembers = aiSafeProxies.length > 0 ? aiSafeProxies : [REJECT_TARGET];
-
-    // Google 默认先走优先节点（与 AI 共享同一安全池、同一证据分级），
-    // 若订阅里不含优先节点，则维持美国安全节点优先。
-    const googleSafeProxies =
-        verifiedFirst.length > 0
-            ? aiSafeProxies
-            : [
-                  ...aiSafeProxies.filter((name) =>
-                      (countryNodes["美国"] || []).some((n) => n.name === name)
-                  ),
-                  ...aiSafeProxies.filter(
-                      (name) => !(countryNodes["美国"] || []).some((n) => n.name === name)
-                  ),
-              ];
+    // tagss专线 手选组：列全部 tagss 节点（含日本/韩国/港台/澳新/东南亚/欧洲等小众地区），
+    // 用户偶尔要「切到指定地区购物」时在这里手选；按 tagss 实测名次排，未测地区按原名排。
+    // 不进任何自动池（fallback/url-test），只能手动选，避免误耗 250G 专线流量。
+    // 排除名单（Tor 段/德国 unsupported/实验节点）仍不列——这些对 Google 不可信，
+    // 但购物等普通用途仍可用，所以这里**保留**它们（只是排在最后）。
+    const tagssSelectMembers = (() => {
+        const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
+        const excludedRank = new Map(TAGSS_EXCLUDED_NODES.map((name, i) => [name, i]));
+        return [...tagssNodes]
+            .map((node) => node.name)
+            .filter(isNotNull)
+            .filter((name, idx, arr) => arr.indexOf(name) === idx)
+            .sort((a, b) => {
+                const ia = rank.get(a) ?? Number.MAX_SAFE_INTEGER;
+                const ib = rank.get(b) ?? Number.MAX_SAFE_INTEGER;
+                if (ia !== ib) return ia - ib;
+                const ea = excludedRank.has(a) ? excludedRank.get(a)! : -1;
+                const eb = excludedRank.has(b) ? excludedRank.get(b)! : -1;
+                return ea - eb;
+            });
+    })();
 
     // Telegram 组 = fallback，成员是具体节点（按国家优先级展开），最后兜底 故障转移。
     // 绝不把 SELECT/竞速组放在首位：select 组永远不会“健康检查失败”，会导致 fallback
@@ -283,11 +286,13 @@ export function buildProxyGroups({
     ];
 
     // 成员上限 20：探测预算 = 成员数 × interval，20 × 60s ≈ 20 次/分钟（与 Telegram 同量级）。
+    // 其中末尾 3 席预留给 tagss（LXY 常规出口全挂时的逃生口），其余给 LXY 实测名次。
     const DISCORD_MAX_MEMBERS = 20;
+    const DISCORD_TAGSS_RESERVED = 3;
     // 候选国家与 Telegram 不同：实测到 Discord 最好的是英国/美国流媒体节点，
     // 不能直接复用 telegramPreferredCountries（那份名单没有英国，会把第一名筛掉）。
     const discordCountries = ["英国", "美国", "新加坡", "日本", "香港", "台湾"];
-    const discordCandidates = [
+    const discordLxyCandidates = [
         ...discordCountries.flatMap((country) =>
             (countryNodes[country] || [])
                 .filter((node) => isMainPoolNode(node) && !isExperimental(node))
@@ -300,14 +305,19 @@ export function buildProxyGroups({
         .filter((name, idx, arr) => arr.indexOf(name) === idx);
 
     const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
-    const discordOrdered = [...discordCandidates].sort((a, b) => {
+    const discordOrderedLxy = [...discordLxyCandidates].sort((a, b) => {
         const ia = discordRank.get(a) ?? Number.MAX_SAFE_INTEGER;
         const ib = discordRank.get(b) ?? Number.MAX_SAFE_INTEGER;
         return ia - ib;
     });
-    const discordProxies = discordOrdered.length
-        ? discordOrdered.slice(0, DISCORD_MAX_MEMBERS)
-        : [PROXY_GROUPS.FALLBACK];
+    // tagss 专线放队尾：Discord 优先用 LXY 常规出口（不消耗 250G 专线流量），
+    // 只有前面全挂时才落到 tagss（用户 2026-12-03 要求 tagss 也可进 Discord）。
+    const discordLxySlots = Math.max(0, DISCORD_MAX_MEMBERS - DISCORD_TAGSS_RESERVED);
+    const discordProxies = [
+        ...discordOrderedLxy.slice(0, discordLxySlots),
+        ...tagssOrdered.slice(0, DISCORD_TAGSS_RESERVED),
+    ];
+    const discordFinal = discordProxies.length ? discordProxies : [PROXY_GROUPS.FALLBACK];
 
     const groups: Array<ProxyGroup | null> = [
         // 1. 选择代理
@@ -406,7 +416,7 @@ export function buildProxyGroups({
             timeout: 5000,
             "max-failed-times": 2,
             lazy: false,
-            proxies: discordProxies,
+            proxies: discordFinal,
         },
         // 7. 前置代理 (conditional)
         landing
@@ -440,8 +450,10 @@ export function buildProxyGroups({
             name: PROXY_GROUPS.GOOGLE,
             icon: `${CDN_URL}/gh/Orz-3/mini@master/Color/Google.png`,
             type: "select",
+            // tagss 全缺时 tagssPool = [REJECT]，此时直接 REJECT，不再挂 Google故障转移 入口
+            // （fallback 里只有 REJECT 没有意义，且会多一层嵌套）。
             proxies:
-                googleSafeProxies.length > 0
+                googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET
                     ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies]
                     : [REJECT_TARGET],
         },
@@ -527,6 +539,17 @@ export function buildProxyGroups({
                   tolerance: 20,
                   lazy: false,
                   proxies: bkupNodes.map((node) => node.name).filter(isNotNull),
+              }
+            : null,
+        // 15c. tagss专线 (conditional, select)：手选组，含全部 tagss 地区（日本/韩国/港台/
+        //      澳新/东南亚/欧洲等），给「偶尔切到指定地区购物」用。select 永不健康检查、
+        //      不进任何自动池，只能手动选；无 health check = 不耗探测流量。
+        tagssSelectMembers.length > 0
+            ? {
+                  name: PROXY_GROUPS.TAGSS_SELECT,
+                  icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+                  type: "select",
+                  proxies: tagssSelectMembers,
               }
             : null,
         // 16. E-Hentai

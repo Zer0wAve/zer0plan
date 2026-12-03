@@ -18,9 +18,12 @@ export function buildBaseLists({
     countryNames,
     nonLandingNodes,
     regexFilter,
+    hasTagss,
 }: BuildBaseListsInput): BaseLists {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
     const lowCost = lowCostNodes.length > 0 || regexFilter;
+    // tagss专线 手选组入口：有 tagss 节点时挂进 选择代理，用户可临时把全局出口切到指定地区。
+    const tagssEntry = hasTagss ? [PROXY_GROUPS.TAGSS_SELECT] : [];
 
     const defaultSelector = buildList(
         PROXY_GROUPS.FALLBACK,
@@ -28,6 +31,7 @@ export function buildBaseLists({
         landing && PROXY_GROUPS.LANDING,
         suffixedCountryNames,
         lowCost && PROXY_GROUPS.LOW_COST,
+        tagssEntry,
         PROXY_GROUPS.MANUAL,
         "DIRECT"
     );

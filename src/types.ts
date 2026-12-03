@@ -198,6 +198,8 @@ export interface BuildBaseListsInput {
     countryNames: string[];
     nonLandingNodes: ProxyNode[];
     regexFilter: boolean;
+    /** 是否存在 tagss 节点（决定 选择代理 是否挂 tagss专线 入口）。 */
+    hasTagss: boolean;
 }
 
 export interface BuildProxyGroupsInput {
@@ -210,6 +212,8 @@ export interface BuildProxyGroupsInput {
     nonLandingNodes: ProxyNode[];
     landing: boolean;
     landingNodes: ProxyNode[];
+    /** tagss 专线节点（前缀 TAG-），只进 AI/Google 池与 Discord 队尾。 */
+    tagssNodes: ProxyNode[];
     defaultProxies: string[];
     defaultProxiesDirect: string[];
     defaultSelector: string[];

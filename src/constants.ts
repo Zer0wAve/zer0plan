@@ -11,6 +11,57 @@ export const LOW_COST_NODE_MATCHER = createCaseInsensitiveNodeMatcher(
     String.raw`0\.[0-5]|低倍率|省流|实验性`
 );
 
+/**
+ * tagss 专线池：只供 AI/Google/Discord 三组使用，不进普通地区组、选择代理、Video、
+ * Telegram —— 月流量 250G 要省着给 Google / AI 套餐（账号封锁与风控原因，LXY 多数
+ * 出口已不可用于 Google）。节点由 SubStore `tagss` 订阅打前缀 `TAG-`，且该订阅只保留
+ * 1x 倍率节点。
+ */
+export const TAGSS_NODE_PREFIX = "TAG-";
+
+/** tagss 内部实测优先顺序：fallback 只取第一个健康节点，顺序即体验。 */
+export const TAGSS_MEASURED_ORDER: readonly string[] = [
+    // 2026-12-03 隔离实测（每节点 3 轮 generate_204 + notebooklm 干净度）：
+    // 新加坡 03/02/01 全通且最低延迟（315/364/564ms，SG 出口，notebooklm 301 正常）
+    "TAG-🇸🇬 新加坡 03丨1x SG",
+    "TAG-🇸🇬 新加坡 02丨1x SG",
+    "TAG-🇸🇬 新加坡 01丨1x SG",
+    // 美国：洛杉矶 04 最稳（827ms，3/3，notebooklm 3/3），03/05/06、盐湖城次之
+    "TAG-🇺🇸 美国-洛杉矶 04丨1x US",
+    "TAG-🇺🇸 美国-洛杉矶 03丨1x US",
+    "TAG-🇺🇸 美国-洛杉矶 05丨1x US",
+    "TAG-🇺🇸 美国-洛杉矶 06丨1x US",
+    "TAG-🇺🇸 美国-盐湖城丨1x US",
+    // 英国 1x（846ms，3/3）
+    "TAG-🇬🇧 英国丨1x GB",
+    // 法国 1x（867ms，3/3）
+    "TAG-🇫🇷 法国 01丨1x FR",
+    "TAG-🇫🇷 法国 02丨1x FR",
+    // 其余美国 1x（3/3，900–1600ms）
+    "TAG-🇺🇸 美国-休斯顿丨1x US",
+    "TAG-🇺🇸 美国-凤凰城丨1x US",
+    "TAG-🇺🇸 美国-拉斯维加斯丨1x US",
+    "TAG-🇺🇸 美国-费城丨1x US",
+    "TAG-🇺🇸 美国-迈阿密丨1x US",
+    "TAG-🇺🇸 美国-纽约 03丨1x US",
+    "TAG-🇺🇸 美国-纽约 01丨1x US",
+    "TAG-🇺🇸 美国-洛杉矶 01丨1x US",
+    // 加拿大 1x（2053ms，3/3，延迟最高放最后）
+    "TAG-🇨🇦 加拿大-家宽 02丨1x CA",
+];
+
+/** tagss 内实测不可用于 Google/AI 的节点（不进任何自动池；手选也不列）。 */
+export const TAGSS_EXCLUDED_NODES: readonly string[] = [
+    // 出口 IP 落在 185.220.239.x（已知 Tor 出口段），登 Google 账号易触发风控
+    "TAG-🇯🇵 日本 01丨1x JP",
+    "TAG-🇯🇵 日本 02丨1x JP",
+    "TAG-🇯🇵 日本 03丨1x JP",
+    // notebooklm 3/3 返回 location=unsupported（Google 判定地区不受支持）
+    "TAG-🇩🇪 德国丨1x DE",
+    // 实验节点：不稳定，不进自动池
+    "TAG-🇺🇸 美国-实验节点丨1x US",
+];
+
 export const PROXY_GROUPS = {
     SELECT: "选择代理",
     MANUAL: "手动选择",
@@ -34,6 +85,9 @@ export const PROXY_GROUPS = {
     GITHUB: "Github",
     VIDEO: "Video",
     LOW_COST: "低倍率节点",
+    // tagss 专线手选组：给「偶尔切到指定地区购物」用（日本/韩国/港台/澳新/东南亚/欧洲
+    // 等小众地区都在这里），不进任何自动池，避免误耗 250G 专线流量。
+    TAGSS_SELECT: "tagss专线",
     BKUP: "bkup",
     EHENTAI: "E-Hentai",
     AD_BLOCK: "广告拦截",

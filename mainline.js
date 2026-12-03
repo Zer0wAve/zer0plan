@@ -73,7 +73,7 @@ https://github.com/powerfullz/override-rules
   });
 
   // src/constants.ts
-  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, PROXY_GROUPS, countriesMeta;
+  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, PROXY_GROUPS, countriesMeta;
   var init_constants = __esm({
     "src/constants.ts"() {
       "use strict";
@@ -85,6 +85,46 @@ https://github.com/powerfullz/override-rules
       LOW_COST_NODE_MATCHER = createCaseInsensitiveNodeMatcher(
         String.raw`0\.[0-5]|低倍率|省流|实验性`
       );
+      TAGSS_NODE_PREFIX = "TAG-";
+      TAGSS_MEASURED_ORDER = [
+        // 2026-12-03 隔离实测（每节点 3 轮 generate_204 + notebooklm 干净度）：
+        // 新加坡 03/02/01 全通且最低延迟（315/364/564ms，SG 出口，notebooklm 301 正常）
+        "TAG-🇸🇬 新加坡 03丨1x SG",
+        "TAG-🇸🇬 新加坡 02丨1x SG",
+        "TAG-🇸🇬 新加坡 01丨1x SG",
+        // 美国：洛杉矶 04 最稳（827ms，3/3，notebooklm 3/3），03/05/06、盐湖城次之
+        "TAG-🇺🇸 美国-洛杉矶 04丨1x US",
+        "TAG-🇺🇸 美国-洛杉矶 03丨1x US",
+        "TAG-🇺🇸 美国-洛杉矶 05丨1x US",
+        "TAG-🇺🇸 美国-洛杉矶 06丨1x US",
+        "TAG-🇺🇸 美国-盐湖城丨1x US",
+        // 英国 1x（846ms，3/3）
+        "TAG-🇬🇧 英国丨1x GB",
+        // 法国 1x（867ms，3/3）
+        "TAG-🇫🇷 法国 01丨1x FR",
+        "TAG-🇫🇷 法国 02丨1x FR",
+        // 其余美国 1x（3/3，900–1600ms）
+        "TAG-🇺🇸 美国-休斯顿丨1x US",
+        "TAG-🇺🇸 美国-凤凰城丨1x US",
+        "TAG-🇺🇸 美国-拉斯维加斯丨1x US",
+        "TAG-🇺🇸 美国-费城丨1x US",
+        "TAG-🇺🇸 美国-迈阿密丨1x US",
+        "TAG-🇺🇸 美国-纽约 03丨1x US",
+        "TAG-🇺🇸 美国-纽约 01丨1x US",
+        "TAG-🇺🇸 美国-洛杉矶 01丨1x US",
+        // 加拿大 1x（2053ms，3/3，延迟最高放最后）
+        "TAG-🇨🇦 加拿大-家宽 02丨1x CA"
+      ];
+      TAGSS_EXCLUDED_NODES = [
+        // 出口 IP 落在 185.220.239.x（已知 Tor 出口段），登 Google 账号易触发风控
+        "TAG-🇯🇵 日本 01丨1x JP",
+        "TAG-🇯🇵 日本 02丨1x JP",
+        "TAG-🇯🇵 日本 03丨1x JP",
+        // notebooklm 3/3 返回 location=unsupported（Google 判定地区不受支持）
+        "TAG-🇩🇪 德国丨1x DE",
+        // 实验节点：不稳定，不进自动池
+        "TAG-🇺🇸 美国-实验节点丨1x US"
+      ];
       PROXY_GROUPS = {
         SELECT: "选择代理",
         MANUAL: "手动选择",
@@ -108,6 +148,9 @@ https://github.com/powerfullz/override-rules
         GITHUB: "Github",
         VIDEO: "Video",
         LOW_COST: "低倍率节点",
+        // tagss 专线手选组：给「偶尔切到指定地区购物」用（日本/韩国/港台/澳新/东南亚/欧洲
+        // 等小众地区都在这里），不进任何自动池，避免误耗 250G 专线流量。
+        TAGSS_SELECT: "tagss专线",
         BKUP: "bkup",
         EHENTAI: "E-Hentai",
         AD_BLOCK: "广告拦截",
@@ -255,9 +298,6 @@ https://github.com/powerfullz/override-rules
   function isUnreachableNode(name) {
     return Boolean(name && UNREACHABLE_SET.has(name.trim()));
   }
-  function isAiGoogleExcludedNode(name) {
-    return Boolean(name && EXCLUDED_SET.has(name.trim()));
-  }
   var AI_GOOGLE_EXCLUDED_NODES, GEOIP_CN_CONFIRMED_NODES, AI_GOOGLE_SYMPTOM_PRECAUTION_NODES, AI_GOOGLE_PREFERRED_NODES, AI_GOOGLE_PREFERRED_NODE_NAMES, UNREACHABLE_NODES, UNREACHABLE_SET, EXCLUDED_SET;
   var init_node_policy = __esm({
     "src/node_policy.ts"() {
@@ -374,79 +414,6 @@ https://github.com/powerfullz/override-rules
     }
   });
 
-  // src/node_parser.ts
-  function parseLowCost(nodes) {
-    return (nodes || []).filter((proxy) => LOW_COST_NODE_MATCHER.regex.test(proxy.name || ""));
-  }
-  function parseBkupNodes(nodes) {
-    const bkupNodes = [];
-    const activeNodes = [];
-    for (const node of nodes || []) {
-      if (node.name && /bkup/i.test(node.name)) {
-        if (!COUNTRY_REGEX_MAP["香港"].test(node.name)) {
-          bkupNodes.push(node);
-        }
-      } else {
-        activeNodes.push(node);
-      }
-    }
-    return { bkupNodes, activeNodes };
-  }
-  function parseNodesByLanding(nodes) {
-    const landingNodes = [];
-    const nonLandingNodes = [];
-    for (const node of nodes || []) {
-      const name = node.name;
-      if (!name) continue;
-      if (node["dialer-proxy"] === "前置代理") {
-        landingNodes.push(node);
-      } else {
-        nonLandingNodes.push(node);
-      }
-    }
-    return { landingNodes, nonLandingNodes };
-  }
-  function parseCountries(nodes) {
-    const countryNodes = /* @__PURE__ */ Object.create(null);
-    for (const node of nodes) {
-      const name = node.name || "";
-      for (const [country, regex] of Object.entries(COUNTRY_REGEX_MAP)) {
-        if (!regex.test(name)) continue;
-        if (COUNTRY_EXCLUDE_MAP[country]?.test(name)) continue;
-        if (!countryNodes[country]) {
-          countryNodes[country] = [];
-        }
-        countryNodes[country].push(node);
-        break;
-      }
-    }
-    return countryNodes;
-  }
-  function getActiveCountryNames(countryNodes, minCount) {
-    const filtered = Object.entries(countryNodes).filter(([, nodes]) => nodes.length >= minCount);
-    filtered.sort(([a], [b]) => {
-      const wa = countriesMeta[a]?.weight ?? Infinity;
-      const wb = countriesMeta[b]?.weight ?? Infinity;
-      return wa - wb;
-    });
-    return filtered.map(([country]) => country);
-  }
-  var COUNTRY_REGEX_MAP, COUNTRY_EXCLUDE_MAP;
-  var init_node_parser = __esm({
-    "src/node_parser.ts"() {
-      "use strict";
-      init_constants();
-      COUNTRY_REGEX_MAP = Object.fromEntries(
-        Object.entries(countriesMeta).map(([country, meta]) => {
-          return [country, new RegExp(meta.pattern.replace(/^\(\?i\)/, ""))];
-        })
-      );
-      COUNTRY_EXCLUDE_MAP = Object.fromEntries(
-        Object.entries(countriesMeta).filter(([, meta]) => meta.excludePattern).map(([country, meta]) => [country, new RegExp(meta.excludePattern)])
-      );
-    }
-  });
-
   // src/proxy_groups.ts
   function buildGroupByType({
     name,
@@ -482,6 +449,18 @@ https://github.com/powerfullz/override-rules
         };
     }
   }
+  function isTagssExcluded(name) {
+    return TAGSS_EXCLUDED_SET.has(name.trim());
+  }
+  function buildTagssOrdered(tagssNodes, maxMembers) {
+    const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
+    const ordered = [...tagssNodes].map((node) => node.name).filter(isNotNull).filter((name) => !isTagssExcluded(name)).filter((name, idx, arr) => arr.indexOf(name) === idx).sort((a, b) => {
+      const ia = rank.get(a) ?? Number.MAX_SAFE_INTEGER;
+      const ib = rank.get(b) ?? Number.MAX_SAFE_INTEGER;
+      return ia - ib;
+    });
+    return ordered.length ? ordered.slice(0, maxMembers) : [];
+  }
   function buildProxyGroups({
     regexFilter,
     groupType,
@@ -492,6 +471,7 @@ https://github.com/powerfullz/override-rules
     nonLandingNodes,
     landing,
     landingNodes,
+    tagssNodes,
     defaultProxies,
     defaultProxiesDirect,
     defaultSelector,
@@ -502,45 +482,23 @@ https://github.com/powerfullz/override-rules
     const hasTW = countryNames.includes("台湾");
     const hasHK = countryNames.includes("香港");
     const hasBkup = bkupNodes.length > 0;
-    const aiPreferredCountries = [
-      "美国",
-      "新加坡",
-      "日本",
-      "韩国",
-      "加拿大",
-      "英国",
-      "德国",
-      "法国",
-      "澳大利亚"
-    ];
-    const bkupCountries = parseCountries(bkupNodes);
-    const aiRawSafeProxies = [
-      ...aiPreferredCountries.flatMap(
-        (country) => (countryNodes[country] || []).map((node) => node.name)
-      ),
-      // Apply the same country policy to backup leaves without affecting the ordinary bkup group.
-      ...aiPreferredCountries.flatMap(
-        (country) => (bkupCountries[country] || []).map((node) => node.name)
-      )
-    ].filter(isNotNull).filter((name) => !isAiGoogleExcludedNode(name)).filter((name) => !isUnreachableNode(name)).filter((name, idx, arr) => arr.indexOf(name) === idx);
-    const aiSafeSet = new Set(aiRawSafeProxies);
-    const verifiedFirst = AI_GOOGLE_PREFERRED_NODE_NAMES.filter((name) => aiSafeSet.has(name));
-    const dedicatedNext = aiRawSafeProxies.filter(
-      (name) => name.includes("专线") && !verifiedFirst.includes(name)
-    );
-    const remainingSafe = aiRawSafeProxies.filter(
-      (name) => !verifiedFirst.includes(name) && !dedicatedNext.includes(name)
-    );
-    const aiSafeProxies = [...verifiedFirst, ...dedicatedNext, ...remainingSafe];
-    const aiSafeMembers = aiSafeProxies.length > 0 ? aiSafeProxies : [REJECT_TARGET];
-    const googleSafeProxies = verifiedFirst.length > 0 ? aiSafeProxies : [
-      ...aiSafeProxies.filter(
-        (name) => (countryNodes["美国"] || []).some((n) => n.name === name)
-      ),
-      ...aiSafeProxies.filter(
-        (name) => !(countryNodes["美国"] || []).some((n) => n.name === name)
-      )
-    ];
+    const TAGSS_MAX_MEMBERS = 20;
+    const tagssOrdered = buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
+    const tagssPool = tagssOrdered.length > 0 ? tagssOrdered : [REJECT_TARGET];
+    const aiSafeMembers = tagssPool;
+    const googleSafeProxies = tagssPool;
+    const tagssSelectMembers = (() => {
+      const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
+      const excludedRank = new Map(TAGSS_EXCLUDED_NODES.map((name, i) => [name, i]));
+      return [...tagssNodes].map((node) => node.name).filter(isNotNull).filter((name, idx, arr) => arr.indexOf(name) === idx).sort((a, b) => {
+        const ia = rank.get(a) ?? Number.MAX_SAFE_INTEGER;
+        const ib = rank.get(b) ?? Number.MAX_SAFE_INTEGER;
+        if (ia !== ib) return ia - ib;
+        const ea = excludedRank.has(a) ? excludedRank.get(a) : -1;
+        const eb = excludedRank.has(b) ? excludedRank.get(b) : -1;
+        return ea - eb;
+      });
+    })();
     const telegramPreferredCountries = ["新加坡", "日本", "香港", "美国", "台湾"];
     const TELEGRAM_MEASURED_ORDER = [
       // 2026-11-28 全池实测（每节点 6 轮）：以下 20 个节点 6/6 全通，按中位延迟升序。
@@ -633,20 +591,26 @@ https://github.com/powerfullz/override-rules
       // 3/6 2789ms
     ];
     const DISCORD_MAX_MEMBERS = 20;
+    const DISCORD_TAGSS_RESERVED = 3;
     const discordCountries = ["英国", "美国", "新加坡", "日本", "香港", "台湾"];
-    const discordCandidates = [
+    const discordLxyCandidates = [
       ...discordCountries.flatMap(
         (country) => (countryNodes[country] || []).filter((node) => isMainPoolNode(node) && !isExperimental(node)).map((node) => node.name).filter(isNotNull)
       ),
       ...bkupNodes.map((node) => node.name).filter(isNotNull)
     ].filter((name) => !isUnreachableNode(name)).filter((name, idx, arr) => arr.indexOf(name) === idx);
     const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
-    const discordOrdered = [...discordCandidates].sort((a, b) => {
+    const discordOrderedLxy = [...discordLxyCandidates].sort((a, b) => {
       const ia = discordRank.get(a) ?? Number.MAX_SAFE_INTEGER;
       const ib = discordRank.get(b) ?? Number.MAX_SAFE_INTEGER;
       return ia - ib;
     });
-    const discordProxies = discordOrdered.length ? discordOrdered.slice(0, DISCORD_MAX_MEMBERS) : [PROXY_GROUPS.FALLBACK];
+    const discordLxySlots = Math.max(0, DISCORD_MAX_MEMBERS - DISCORD_TAGSS_RESERVED);
+    const discordProxies = [
+      ...discordOrderedLxy.slice(0, discordLxySlots),
+      ...tagssOrdered.slice(0, DISCORD_TAGSS_RESERVED)
+    ];
+    const discordFinal = discordProxies.length ? discordProxies : [PROXY_GROUPS.FALLBACK];
     const groups = [
       // 1. 选择代理
       {
@@ -741,7 +705,7 @@ https://github.com/powerfullz/override-rules
         timeout: 5e3,
         "max-failed-times": 2,
         lazy: false,
-        proxies: discordProxies
+        proxies: discordFinal
       },
       // 7. 前置代理 (conditional)
       landing ? {
@@ -771,7 +735,9 @@ https://github.com/powerfullz/override-rules
         name: PROXY_GROUPS.GOOGLE,
         icon: `${CDN_URL}/gh/Orz-3/mini@master/Color/Google.png`,
         type: "select",
-        proxies: googleSafeProxies.length > 0 ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies] : [REJECT_TARGET]
+        // tagss 全缺时 tagssPool = [REJECT]，此时直接 REJECT，不再挂 Google故障转移 入口
+        // （fallback 里只有 REJECT 没有意义，且会多一层嵌套）。
+        proxies: googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies] : [REJECT_TARGET]
       },
       // 11. 微软服务
       {
@@ -849,6 +815,15 @@ https://github.com/powerfullz/override-rules
         lazy: false,
         proxies: bkupNodes.map((node) => node.name).filter(isNotNull)
       } : null,
+      // 15c. tagss专线 (conditional, select)：手选组，含全部 tagss 地区（日本/韩国/港台/
+      //      澳新/东南亚/欧洲等），给「偶尔切到指定地区购物」用。select 永不健康检查、
+      //      不进任何自动池，只能手动选；无 health check = 不耗探测流量。
+      tagssSelectMembers.length > 0 ? {
+        name: PROXY_GROUPS.TAGSS_SELECT,
+        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+        type: "select",
+        proxies: tagssSelectMembers
+      } : null,
       // 16. E-Hentai
       {
         name: PROXY_GROUPS.EHENTAI,
@@ -897,13 +872,102 @@ https://github.com/powerfullz/override-rules
     ];
     return groups.filter(isNotNull);
   }
+  var TAGSS_EXCLUDED_SET;
   var init_proxy_groups = __esm({
     "src/proxy_groups.ts"() {
       "use strict";
       init_constants();
       init_node_policy();
-      init_node_parser();
       init_utils();
+      TAGSS_EXCLUDED_SET = new Set(TAGSS_EXCLUDED_NODES.map((name) => name.trim()));
+    }
+  });
+
+  // src/node_parser.ts
+  function parseLowCost(nodes) {
+    return (nodes || []).filter((proxy) => LOW_COST_NODE_MATCHER.regex.test(proxy.name || ""));
+  }
+  function isTagssNode(node) {
+    return Boolean(node && node.name && node.name.startsWith(TAGSS_NODE_PREFIX));
+  }
+  function partitionTagssNodes(nodes) {
+    const tagssNodes = [];
+    const regularNodes = [];
+    for (const node of nodes || []) {
+      if (isTagssNode(node)) {
+        tagssNodes.push(node);
+      } else {
+        regularNodes.push(node);
+      }
+    }
+    return { tagssNodes, regularNodes };
+  }
+  function parseBkupNodes(nodes) {
+    const bkupNodes = [];
+    const activeNodes = [];
+    for (const node of nodes || []) {
+      if (node.name && /bkup/i.test(node.name)) {
+        if (!COUNTRY_REGEX_MAP["香港"].test(node.name)) {
+          bkupNodes.push(node);
+        }
+      } else {
+        activeNodes.push(node);
+      }
+    }
+    return { bkupNodes, activeNodes };
+  }
+  function parseNodesByLanding(nodes) {
+    const landingNodes = [];
+    const nonLandingNodes = [];
+    for (const node of nodes || []) {
+      const name = node.name;
+      if (!name) continue;
+      if (node["dialer-proxy"] === "前置代理") {
+        landingNodes.push(node);
+      } else {
+        nonLandingNodes.push(node);
+      }
+    }
+    return { landingNodes, nonLandingNodes };
+  }
+  function parseCountries(nodes) {
+    const countryNodes = /* @__PURE__ */ Object.create(null);
+    for (const node of nodes) {
+      const name = node.name || "";
+      for (const [country, regex] of Object.entries(COUNTRY_REGEX_MAP)) {
+        if (!regex.test(name)) continue;
+        if (COUNTRY_EXCLUDE_MAP[country]?.test(name)) continue;
+        if (!countryNodes[country]) {
+          countryNodes[country] = [];
+        }
+        countryNodes[country].push(node);
+        break;
+      }
+    }
+    return countryNodes;
+  }
+  function getActiveCountryNames(countryNodes, minCount) {
+    const filtered = Object.entries(countryNodes).filter(([, nodes]) => nodes.length >= minCount);
+    filtered.sort(([a], [b]) => {
+      const wa = countriesMeta[a]?.weight ?? Infinity;
+      const wb = countriesMeta[b]?.weight ?? Infinity;
+      return wa - wb;
+    });
+    return filtered.map(([country]) => country);
+  }
+  var COUNTRY_REGEX_MAP, COUNTRY_EXCLUDE_MAP;
+  var init_node_parser = __esm({
+    "src/node_parser.ts"() {
+      "use strict";
+      init_constants();
+      COUNTRY_REGEX_MAP = Object.fromEntries(
+        Object.entries(countriesMeta).map(([country, meta]) => {
+          return [country, new RegExp(meta.pattern.replace(/^\(\?i\)/, ""))];
+        })
+      );
+      COUNTRY_EXCLUDE_MAP = Object.fromEntries(
+        Object.entries(countriesMeta).filter(([, meta]) => meta.excludePattern).map(([country, meta]) => [country, new RegExp(meta.excludePattern)])
+      );
     }
   });
 
@@ -1231,16 +1295,19 @@ https://github.com/powerfullz/override-rules
     lowCostNodes,
     countryNames,
     nonLandingNodes,
-    regexFilter
+    regexFilter,
+    hasTagss
   }) {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
     const lowCost = lowCostNodes.length > 0 || regexFilter;
+    const tagssEntry = hasTagss ? [PROXY_GROUPS.TAGSS_SELECT] : [];
     const defaultSelector = buildList(
       PROXY_GROUPS.FALLBACK,
       PROXY_GROUPS.AUTO,
       landing && PROXY_GROUPS.LANDING,
       suffixedCountryNames,
       lowCost && PROXY_GROUPS.LOW_COST,
+      tagssEntry,
       PROXY_GROUPS.MANUAL,
       "DIRECT"
     );
@@ -1324,9 +1391,10 @@ https://github.com/powerfullz/override-rules
         if (!config.proxies || !Array.isArray(config.proxies)) {
           throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
         }
-        const { landingNodes, nonLandingNodes } = parseNodesByLanding(config.proxies);
+        const { tagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
+        const { landingNodes, nonLandingNodes } = parseNodesByLanding(regularNodes);
         const landing = landingNodes.length > 0 && nonLandingNodes.length > 0;
-        const effectiveNodes = landing ? nonLandingNodes : config.proxies;
+        const effectiveNodes = landing ? nonLandingNodes : regularNodes;
         const { bkupNodes, activeNodes } = parseBkupNodes(effectiveNodes);
         const countryNodes = parseCountries(activeNodes);
         const lowCostNodes = parseLowCost(activeNodes);
@@ -1342,7 +1410,8 @@ https://github.com/powerfullz/override-rules
           lowCostNodes,
           countryNames,
           nonLandingNodes,
-          regexFilter
+          regexFilter,
+          hasTagss: tagssNodes.length > 0
         });
         const proxyGroups = buildProxyGroups({
           regexFilter,
@@ -1354,6 +1423,7 @@ https://github.com/powerfullz/override-rules
           nonLandingNodes,
           landing,
           landingNodes,
+          tagssNodes,
           defaultProxies,
           defaultProxiesDirect,
           defaultSelector,

@@ -1,4 +1,4 @@
-import { LOW_COST_NODE_MATCHER, countriesMeta } from "./constants";
+import { LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, countriesMeta } from "./constants";
 import type { ProxyNode } from "./types";
 
 const COUNTRY_REGEX_MAP = Object.fromEntries(
@@ -20,6 +20,31 @@ const COUNTRY_EXCLUDE_MAP = Object.fromEntries(
  */
 export function parseLowCost(nodes: ProxyNode[]): ProxyNode[] {
     return (nodes || []).filter((proxy) => LOW_COST_NODE_MATCHER.regex.test(proxy.name || ""));
+}
+
+/**
+ * tagss 专线节点：只给 AI/Google/Discord 用，不参与地区分组、bkup、低倍率等普通分组。
+ * 在 main() 入口处就把它从普通节点流里摘出来，避免 countriesMeta 的「港」「美」「法」
+ * 等宽泛正则把这些节点吸进普通地区组（会白白消耗 250G 专线流量）。
+ */
+export function isTagssNode(node?: ProxyNode | null): boolean {
+    return Boolean(node && node.name && node.name.startsWith(TAGSS_NODE_PREFIX));
+}
+
+export function partitionTagssNodes(nodes: ProxyNode[]): {
+    tagssNodes: ProxyNode[];
+    regularNodes: ProxyNode[];
+} {
+    const tagssNodes: ProxyNode[] = [];
+    const regularNodes: ProxyNode[] = [];
+    for (const node of nodes || []) {
+        if (isTagssNode(node)) {
+            tagssNodes.push(node);
+        } else {
+            regularNodes.push(node);
+        }
+    }
+    return { tagssNodes, regularNodes };
 }
 
 /**

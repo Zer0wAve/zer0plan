@@ -28,6 +28,7 @@ import {
     parseCountries,
     parseLowCost,
     parseNodesByLanding,
+    partitionTagssNodes,
 } from "./node_parser";
 import { buildRules } from "./rules";
 import { ruleProviders } from "./rule_providers";
@@ -72,9 +73,12 @@ function main(config: ClashConfig): ClashConfig {
     if (!config.proxies || !Array.isArray(config.proxies)) {
         throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
     }
-    const { landingNodes, nonLandingNodes } = parseNodesByLanding(config.proxies);
+    // tagss 专线节点先摘出来：不参与地区/bkup/低倍率分组，只进 AI/Google 池与 Discord 队尾。
+    const { tagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
+    const { landingNodes, nonLandingNodes } = parseNodesByLanding(regularNodes);
     const landing = landingNodes.length > 0 && nonLandingNodes.length > 0;
-    const effectiveNodes = landing ? nonLandingNodes : config.proxies;
+    // 无落地节点时也只从 regularNodes 分组，不能回落到 config.proxies（会把 tagss 吸进地区组）。
+    const effectiveNodes = landing ? nonLandingNodes : regularNodes;
     const { bkupNodes, activeNodes } = parseBkupNodes(effectiveNodes);
     const countryNodes = parseCountries(activeNodes);
     const lowCostNodes = parseLowCost(activeNodes);
@@ -92,6 +96,7 @@ function main(config: ClashConfig): ClashConfig {
         countryNames,
         nonLandingNodes,
         regexFilter,
+        hasTagss: tagssNodes.length > 0,
     });
 
     const proxyGroups = buildProxyGroups({
@@ -104,6 +109,7 @@ function main(config: ClashConfig): ClashConfig {
         nonLandingNodes,
         landing,
         landingNodes,
+        tagssNodes,
         defaultProxies,
         defaultProxiesDirect,
         defaultSelector,
