@@ -6,6 +6,7 @@ const live = 'LXY-🇬🇧英国伦敦01|流媒体|0.1x';
 const dead = 'LXY-🇺🇸美国高速01|CTCU|0.1x';
 const rare = 'LXY-德国购物';
 const tag = 'TAG-新加坡 fixture';
+const grades = require('../src/lxy-health.json');
 for (const file of ['mainline.js', 'mainline.min.js']) {
     const ctx = vm.createContext({ $arguments: { process: 'true', regex: 'true' } });
     vm.runInContext(fs.readFileSync(path.join(__dirname, '..', file), 'utf8'), ctx);
@@ -18,12 +19,23 @@ for (const file of ['mainline.js', 'mainline.min.js']) {
     };
     before('DOMAIN-SUFFIX,gstatic.com,谷歌服务', 'RULE-SET,StaticResources,');
     before('DOMAIN-SUFFIX,googlevideo.com,Video', 'RULE-SET,StaticResources,');
-    assert.deepEqual(members('Video'), [live, rare]);
-    assert.deepEqual(members('Telegram'), [live, rare]);
+    const expected = [live, rare, ...(grades[dead] === 'healthy' ? [dead] : [])]
+        .sort((a, b) => Number(grades[a] === 'degraded') - Number(grades[b] === 'degraded'));
+    for (const group of ['Video', 'Telegram']) {
+        const actual = members(group);
+        assert.deepEqual([...actual].sort(), [...expected].sort());
+        assert.deepEqual(actual.map((n) => Number(grades[n] === 'degraded')), expected.map((n) => Number(grades[n] === 'degraded')));
+    }
     assert.ok(members('手动选择').includes(rare));
     assert.ok(c.proxies.some((n) => n.name === dead));
-    for (const name of ['手动选择', '故障转移', '自动选择', '低倍率节点']) {
-        assert.ok(!members(name).includes(dead), `${name} leaks dead node`);
+    if (grades[dead] === 'healthy') {
+        assert.ok(members('手动选择').includes(dead));
+    } else {
+        assert.ok(members('LXY待复测').includes(dead));
+        assert.ok(!members('LXY待复测').includes(tag));
+        for (const name of ['手动选择', '故障转移', '自动选择', '低倍率节点']) {
+            assert.ok(!members(name).includes(dead), `${name} leaks dead node`);
+        }
     }
     assert.deepEqual(members('Video', render([tag])), ['REJECT']);
     assert.deepEqual(members('Telegram', render([tag])), ['REJECT']);

@@ -31,7 +31,7 @@ import {
     partitionTagssNodes,
 } from "./node_parser";
 import { buildRules } from "./rules";
-import { isUnreachableNode } from "./node_policy";
+import { isLxyQuarantined, lxyRank } from "./lxy_health";
 import { ruleProviders } from "./rule_providers";
 import { buildDns, snifferConfig } from "./dns";
 import { buildTunConfig } from "./tun";
@@ -76,8 +76,9 @@ function main(config: ClashConfig): ClashConfig {
     }
     // tagss 专线节点先摘出来：不参与地区/bkup/低倍率分组，只进 AI/Google 池与 Discord 队尾。
     const { tagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
-    // Keep raw nodes available in GLOBAL, but never offer known dead nodes in everyday pools.
-    const eligibleNodes = regularNodes.filter((node) => !isUnreachableNode(node.name));
+    const quarantined = regularNodes.filter((node) => isLxyQuarantined(node.name));
+    const eligibleNodes = regularNodes.filter((node) => !isLxyQuarantined(node.name))
+        .sort((a, b) => lxyRank(a.name) - lxyRank(b.name));
     const { landingNodes, nonLandingNodes } = parseNodesByLanding(eligibleNodes);
     const landing = landingNodes.length > 0 && nonLandingNodes.length > 0;
     // 无落地节点时也只从 regularNodes 分组，不能回落到 config.proxies（会把 tagss 吸进地区组）。
@@ -121,6 +122,9 @@ function main(config: ClashConfig): ClashConfig {
         telegramManual,
     });
 
+    if (quarantined.length) {
+        proxyGroups.push({ name: "LXY待复测", type: "select", proxies: quarantined.map((node) => node.name) });
+    }
     const globalProxies = proxyGroups.map((item) => String(item.name));
     proxyGroups.push({
         name: PROXY_GROUPS.GLOBAL,

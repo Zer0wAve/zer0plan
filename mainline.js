@@ -294,6 +294,153 @@ https://github.com/powerfullz/override-rules
     }
   });
 
+  // src/lxy-health.json
+  var lxy_health_default;
+  var init_lxy_health = __esm({
+    "src/lxy-health.json"() {
+      lxy_health_default = {};
+    }
+  });
+
+  // src/node_policy.ts
+  function isUnreachableNode(name) {
+    return Boolean(name && UNREACHABLE_SET.has(name.trim()));
+  }
+  var AI_GOOGLE_EXCLUDED_NODES, GEOIP_CN_CONFIRMED_NODES, AI_GOOGLE_SYMPTOM_PRECAUTION_NODES, AI_GOOGLE_PREFERRED_NODES, AI_GOOGLE_PREFERRED_NODE_NAMES, UNREACHABLE_NODES, UNREACHABLE_SET, EXCLUDED_SET;
+  var init_node_policy = __esm({
+    "src/node_policy.ts"() {
+      "use strict";
+      AI_GOOGLE_EXCLUDED_NODES = [
+        {
+          name: "LXY-🇺🇸美国01|流媒体|0.1x",
+          risk: "geoip-cn-confirmed",
+          evidence: "2026-11-27 aicode.googleapis.com 返回 LOCATION_NOT_ELIGIBLE + Detected location: CN；mihomo 实际链路命中本节点"
+        },
+        {
+          name: "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
+          risk: "geoip-cn-confirmed",
+          evidence: "2026-11-27 AI故障转移 落到本节点后 aicode 复现 Detected location: CN（路由/日志关联）"
+        },
+        // 以下 8 个只有产品侧旁证：notebooklm location=unsupported、searchdomaincheck
+        // 跳 hkredirect（或 000）、超时。没有 CN 判定，按 precaution 排除。
+        {
+          name: "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
+          risk: "ai-google-symptom-precaution",
+          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/000"
+        },
+        {
+          name: "LXY-🇺🇸美国02|流媒体|0.1x",
+          risk: "ai-google-symptom-precaution",
+          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect"
+        },
+        {
+          name: "LXY-🇺🇸美国03|流媒体|0.1x",
+          risk: "ai-google-symptom-precaution",
+          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect"
+        },
+        {
+          name: "LXY-🇺🇸美国04|流媒体|0.1x",
+          risk: "ai-google-symptom-precaution",
+          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect"
+        },
+        {
+          name: "LXY-🇺🇸美国05|流媒体|0.1x",
+          risk: "ai-google-symptom-precaution",
+          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect"
+        },
+        {
+          name: "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
+          risk: "ai-google-symptom-precaution",
+          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/超时"
+        },
+        {
+          name: "LXY-🇸🇬新加坡高速04|BGP|CTCUCM",
+          risk: "ai-google-symptom-precaution",
+          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/超时"
+        },
+        {
+          name: "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
+          risk: "ai-google-symptom-precaution",
+          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/000"
+        },
+        {
+          name: "LXY-🇯🇵日本专线01|BGP|流媒体",
+          risk: "ai-google-symptom-precaution",
+          evidence: "2026-12-01 11:41Z AI故障转移 落到本节点后 agy-cli/gemini-4-neon (aicode/daily-cloudcode-pa) 复现 FAILED_PRECONDITION (400): User location is not supported for the API use"
+        }
+      ];
+      GEOIP_CN_CONFIRMED_NODES = AI_GOOGLE_EXCLUDED_NODES.filter(
+        (node) => node.risk === "geoip-cn-confirmed"
+      ).map((node) => node.name);
+      AI_GOOGLE_SYMPTOM_PRECAUTION_NODES = AI_GOOGLE_EXCLUDED_NODES.filter((node) => node.risk === "ai-google-symptom-precaution").map(
+        (node) => node.name
+      );
+      AI_GOOGLE_PREFERRED_NODES = [
+        {
+          name: "LXY-🇸🇬新加坡专线01|BGP|流媒体",
+          verification: "real-model-verified",
+          evidence: "2026-11-27 NAS 自动故障转移下 agy-cli/gemini-4-neon HTTP 200 正常出文；notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com"
+        }
+      ];
+      AI_GOOGLE_PREFERRED_NODE_NAMES = AI_GOOGLE_PREFERRED_NODES.map(
+        (node) => node.name
+      );
+      UNREACHABLE_NODES = [
+        // cfyes.7770006.xyz（国内 DNS → 104.29.111.88，全端口不通）
+        // 2026-12-03 复测：本批已由 proxy-server-nameserver-policy 救回 02/07（移出本名单），
+        // 01/06 仍不稳定（真实请求 6/9），08/09 仍 0/9 —— 只移出两轮复测均 ≥8/9 的。
+        "LXY-🇯🇵日本高速01|CTCU|0.5x",
+        "LXY-🇯🇵日本高速06|BGP|CTCU",
+        "LXY-🇯🇵日本高速08|BGP|CTCU",
+        "LXY-🇯🇵日本高速09|BGP|CTCU",
+        // cfyes.777078.xyz（同上）
+        "LXY-🇺🇸美国高速01|CTCU|0.1x",
+        "LXY-🇺🇸美国高速02|CTCU|0.1x",
+        "LXY-🇺🇸美国高速03|CTCU|0.1x",
+        "LXY-🇺🇸美国高速04|CTCU|0.1x",
+        "LXY-🇺🇸美国高速05|CTCU|0.1x",
+        "LXY-🇬🇧英国伦敦01|CTCU|0.1x",
+        // cfyes.7770008.xyz（同上）
+        "LXY-🇸🇬新加坡高速06|BGP|CTCU",
+        "LXY-🇸🇬新加坡高速07|BGP|CTCU",
+        "LXY-🇸🇬新加坡高速08|BGP|CTCU",
+        // 香港住宅 IP 专线：aws-linkhy1..5 全部 TCP 不通（与 DNS 无关，直连即超时）
+        "LXY-🇭🇰香港专线01|BGP|住宅IP",
+        "LXY-🇭🇰香港专线02|BGP|住宅IP",
+        "LXY-🇭🇰香港专线03|BGP|住宅IP",
+        "LXY-🇭🇰香港专线04|BGP|住宅IP",
+        "LXY-🇭🇰香港专线05|BGP|住宅IP",
+        // 香港高速 01/02（aws-link1/2）
+        "LXY-🇭🇰香港高速01|BGP|CMCU",
+        "LXY-🇭🇰香港高速02|BGP|CMCU",
+        // 日本高速04（aws-link20）、台湾专线01
+        "LXY-🇯🇵日本高速04|BGP|CUCM",
+        "LXY-🇨🇳台湾专线01|BGP|流媒体"
+      ];
+      UNREACHABLE_SET = new Set(UNREACHABLE_NODES.map((name) => name.trim()));
+      EXCLUDED_SET = new Set(AI_GOOGLE_EXCLUDED_NODES.map((node) => node.name.trim()));
+    }
+  });
+
+  // src/lxy_health.ts
+  function isLxyQuarantined(name) {
+    if (!name.startsWith("LXY-")) return false;
+    const recent = states[name];
+    return recent === "quarantined" || recent !== "healthy" && isUnreachableNode(name);
+  }
+  function lxyRank(name) {
+    return name.startsWith("LXY-") && states[name] === "degraded" ? 1 : 0;
+  }
+  var states;
+  var init_lxy_health2 = __esm({
+    "src/lxy_health.ts"() {
+      "use strict";
+      init_lxy_health();
+      init_node_policy();
+      states = lxy_health_default;
+    }
+  });
+
   // src/proxy_groups.ts
   function buildGroupByType({
     name,
@@ -421,6 +568,7 @@ https://github.com/powerfullz/override-rules
     ].filter((name, idx, arr) => arr.indexOf(name) === idx);
     const measuredRank = new Map(TELEGRAM_MEASURED_ORDER.map((name, i) => [name, i]));
     const telegramOrdered = [...telegramPool].sort((a, b) => {
+      if (lxyRank(a) !== lxyRank(b)) return lxyRank(a) - lxyRank(b);
       const ia = measuredRank.get(a) ?? Number.MAX_SAFE_INTEGER;
       const ib = measuredRank.get(b) ?? Number.MAX_SAFE_INTEGER;
       return ia - ib;
@@ -479,6 +627,7 @@ https://github.com/powerfullz/override-rules
     ].filter((name, idx, arr) => arr.indexOf(name) === idx);
     const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
     const discordOrderedLxy = [...discordLxyCandidates].sort((a, b) => {
+      if (lxyRank(a) !== lxyRank(b)) return lxyRank(a) - lxyRank(b);
       const ia = discordRank.get(a) ?? Number.MAX_SAFE_INTEGER;
       const ib = discordRank.get(b) ?? Number.MAX_SAFE_INTEGER;
       return ia - ib;
@@ -498,7 +647,7 @@ https://github.com/powerfullz/override-rules
         ...regularNames.filter((name) => !skipHongKong || !hongKong.has(name)),
         ...backupNames
       ])];
-      return pool.length ? pool : [REJECT_TARGET];
+      return pool.length ? pool.sort((a, b) => lxyRank(a) - lxyRank(b)) : [REJECT_TARGET];
     };
     const bulkRank = new Map([
       "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
@@ -507,7 +656,7 @@ https://github.com/powerfullz/override-rules
       "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
       "LXY-🇺🇸美国04|流媒体|0.1x"
     ].map((name, index) => [name, index]));
-    const bulkMembers = regularNames.filter((name) => name.startsWith("LXY-")).sort((a, b) => (bulkRank.get(a) ?? Infinity) - (bulkRank.get(b) ?? Infinity)).slice(0, 12);
+    const bulkMembers = regularNames.filter((name) => name.startsWith("LXY-")).sort((a, b) => lxyRank(a) - lxyRank(b) || (bulkRank.get(a) ?? Infinity) - (bulkRank.get(b) ?? Infinity)).slice(0, 12);
     const groups = [
       // 1. 选择代理
       {
@@ -767,6 +916,7 @@ https://github.com/powerfullz/override-rules
       "use strict";
       init_constants();
       init_utils();
+      init_lxy_health2();
       TAGSS_EXCLUDED_SET = new Set(TAGSS_EXCLUDED_NODES.map((name) => name.trim()));
     }
   });
@@ -964,126 +1114,6 @@ https://github.com/powerfullz/override-rules
         "PROCESS-NAME,Thunder,DIRECT",
         "PROCESS-NAME,DownloadService,DIRECT"
       ];
-    }
-  });
-
-  // src/node_policy.ts
-  function isUnreachableNode(name) {
-    return Boolean(name && UNREACHABLE_SET.has(name.trim()));
-  }
-  var AI_GOOGLE_EXCLUDED_NODES, GEOIP_CN_CONFIRMED_NODES, AI_GOOGLE_SYMPTOM_PRECAUTION_NODES, AI_GOOGLE_PREFERRED_NODES, AI_GOOGLE_PREFERRED_NODE_NAMES, UNREACHABLE_NODES, UNREACHABLE_SET, EXCLUDED_SET;
-  var init_node_policy = __esm({
-    "src/node_policy.ts"() {
-      "use strict";
-      AI_GOOGLE_EXCLUDED_NODES = [
-        {
-          name: "LXY-🇺🇸美国01|流媒体|0.1x",
-          risk: "geoip-cn-confirmed",
-          evidence: "2026-11-27 aicode.googleapis.com 返回 LOCATION_NOT_ELIGIBLE + Detected location: CN；mihomo 实际链路命中本节点"
-        },
-        {
-          name: "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
-          risk: "geoip-cn-confirmed",
-          evidence: "2026-11-27 AI故障转移 落到本节点后 aicode 复现 Detected location: CN（路由/日志关联）"
-        },
-        // 以下 8 个只有产品侧旁证：notebooklm location=unsupported、searchdomaincheck
-        // 跳 hkredirect（或 000）、超时。没有 CN 判定，按 precaution 排除。
-        {
-          name: "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
-          risk: "ai-google-symptom-precaution",
-          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/000"
-        },
-        {
-          name: "LXY-🇺🇸美国02|流媒体|0.1x",
-          risk: "ai-google-symptom-precaution",
-          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect"
-        },
-        {
-          name: "LXY-🇺🇸美国03|流媒体|0.1x",
-          risk: "ai-google-symptom-precaution",
-          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect"
-        },
-        {
-          name: "LXY-🇺🇸美国04|流媒体|0.1x",
-          risk: "ai-google-symptom-precaution",
-          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect"
-        },
-        {
-          name: "LXY-🇺🇸美国05|流媒体|0.1x",
-          risk: "ai-google-symptom-precaution",
-          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect"
-        },
-        {
-          name: "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
-          risk: "ai-google-symptom-precaution",
-          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/超时"
-        },
-        {
-          name: "LXY-🇸🇬新加坡高速04|BGP|CTCUCM",
-          risk: "ai-google-symptom-precaution",
-          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/超时"
-        },
-        {
-          name: "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
-          risk: "ai-google-symptom-precaution",
-          evidence: "notebooklm location=unsupported；searchdomaincheck hkredirect/000"
-        },
-        {
-          name: "LXY-🇯🇵日本专线01|BGP|流媒体",
-          risk: "ai-google-symptom-precaution",
-          evidence: "2026-12-01 11:41Z AI故障转移 落到本节点后 agy-cli/gemini-4-neon (aicode/daily-cloudcode-pa) 复现 FAILED_PRECONDITION (400): User location is not supported for the API use"
-        }
-      ];
-      GEOIP_CN_CONFIRMED_NODES = AI_GOOGLE_EXCLUDED_NODES.filter(
-        (node) => node.risk === "geoip-cn-confirmed"
-      ).map((node) => node.name);
-      AI_GOOGLE_SYMPTOM_PRECAUTION_NODES = AI_GOOGLE_EXCLUDED_NODES.filter((node) => node.risk === "ai-google-symptom-precaution").map(
-        (node) => node.name
-      );
-      AI_GOOGLE_PREFERRED_NODES = [
-        {
-          name: "LXY-🇸🇬新加坡专线01|BGP|流媒体",
-          verification: "real-model-verified",
-          evidence: "2026-11-27 NAS 自动故障转移下 agy-cli/gemini-4-neon HTTP 200 正常出文；notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com"
-        }
-      ];
-      AI_GOOGLE_PREFERRED_NODE_NAMES = AI_GOOGLE_PREFERRED_NODES.map(
-        (node) => node.name
-      );
-      UNREACHABLE_NODES = [
-        // cfyes.7770006.xyz（国内 DNS → 104.29.111.88，全端口不通）
-        // 2026-12-03 复测：本批已由 proxy-server-nameserver-policy 救回 02/07（移出本名单），
-        // 01/06 仍不稳定（真实请求 6/9），08/09 仍 0/9 —— 只移出两轮复测均 ≥8/9 的。
-        "LXY-🇯🇵日本高速01|CTCU|0.5x",
-        "LXY-🇯🇵日本高速06|BGP|CTCU",
-        "LXY-🇯🇵日本高速08|BGP|CTCU",
-        "LXY-🇯🇵日本高速09|BGP|CTCU",
-        // cfyes.777078.xyz（同上）
-        "LXY-🇺🇸美国高速01|CTCU|0.1x",
-        "LXY-🇺🇸美国高速02|CTCU|0.1x",
-        "LXY-🇺🇸美国高速03|CTCU|0.1x",
-        "LXY-🇺🇸美国高速04|CTCU|0.1x",
-        "LXY-🇺🇸美国高速05|CTCU|0.1x",
-        "LXY-🇬🇧英国伦敦01|CTCU|0.1x",
-        // cfyes.7770008.xyz（同上）
-        "LXY-🇸🇬新加坡高速06|BGP|CTCU",
-        "LXY-🇸🇬新加坡高速07|BGP|CTCU",
-        "LXY-🇸🇬新加坡高速08|BGP|CTCU",
-        // 香港住宅 IP 专线：aws-linkhy1..5 全部 TCP 不通（与 DNS 无关，直连即超时）
-        "LXY-🇭🇰香港专线01|BGP|住宅IP",
-        "LXY-🇭🇰香港专线02|BGP|住宅IP",
-        "LXY-🇭🇰香港专线03|BGP|住宅IP",
-        "LXY-🇭🇰香港专线04|BGP|住宅IP",
-        "LXY-🇭🇰香港专线05|BGP|住宅IP",
-        // 香港高速 01/02（aws-link1/2）
-        "LXY-🇭🇰香港高速01|BGP|CMCU",
-        "LXY-🇭🇰香港高速02|BGP|CMCU",
-        // 日本高速04（aws-link20）、台湾专线01
-        "LXY-🇯🇵日本高速04|BGP|CUCM",
-        "LXY-🇨🇳台湾专线01|BGP|流媒体"
-      ];
-      UNREACHABLE_SET = new Set(UNREACHABLE_NODES.map((name) => name.trim()));
-      EXCLUDED_SET = new Set(AI_GOOGLE_EXCLUDED_NODES.map((node) => node.name.trim()));
     }
   });
 
@@ -1368,7 +1398,7 @@ https://github.com/powerfullz/override-rules
       init_proxy_groups();
       init_node_parser();
       init_rules();
-      init_node_policy();
+      init_lxy_health2();
       init_rule_providers();
       init_dns();
       init_tun();
@@ -1404,7 +1434,8 @@ https://github.com/powerfullz/override-rules
           throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
         }
         const { tagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
-        const eligibleNodes = regularNodes.filter((node) => !isUnreachableNode(node.name));
+        const quarantined = regularNodes.filter((node) => isLxyQuarantined(node.name));
+        const eligibleNodes = regularNodes.filter((node) => !isLxyQuarantined(node.name)).sort((a, b) => lxyRank(a.name) - lxyRank(b.name));
         const { landingNodes, nonLandingNodes } = parseNodesByLanding(eligibleNodes);
         const landing = landingNodes.length > 0 && nonLandingNodes.length > 0;
         const effectiveNodes = landing ? nonLandingNodes : eligibleNodes;
@@ -1444,6 +1475,9 @@ https://github.com/powerfullz/override-rules
           frontProxySelector,
           telegramManual
         });
+        if (quarantined.length) {
+          proxyGroups.push({ name: "LXY待复测", type: "select", proxies: quarantined.map((node) => node.name) });
+        }
         const globalProxies = proxyGroups.map((item) => String(item.name));
         proxyGroups.push({
           name: PROXY_GROUPS.GLOBAL,

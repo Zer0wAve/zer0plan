@@ -11,6 +11,7 @@ import {
 
 import type { BuildProxyGroupsInput, GroupType, ProxyGroup, ProxyNode } from "./types";
 import { isNotNull } from "./utils";
+import { lxyRank } from "./lxy_health";
 
 interface BuildGroupByTypeInput {
     name: string;
@@ -227,6 +228,7 @@ export function buildProxyGroups({
     // 这一条就是"成功率高的排前面"的落地——fallback 只取第一个健康节点，谁在前面就用谁。
     const measuredRank = new Map(TELEGRAM_MEASURED_ORDER.map((name, i) => [name, i]));
     const telegramOrdered = [...telegramPool].sort((a, b) => {
+        if (lxyRank(a) !== lxyRank(b)) return lxyRank(a) - lxyRank(b);
         const ia = measuredRank.get(a) ?? Number.MAX_SAFE_INTEGER;
         const ib = measuredRank.get(b) ?? Number.MAX_SAFE_INTEGER;
         return ia - ib;
@@ -295,6 +297,7 @@ export function buildProxyGroups({
 
     const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
     const discordOrderedLxy = [...discordLxyCandidates].sort((a, b) => {
+        if (lxyRank(a) !== lxyRank(b)) return lxyRank(a) - lxyRank(b);
         const ia = discordRank.get(a) ?? Number.MAX_SAFE_INTEGER;
         const ib = discordRank.get(b) ?? Number.MAX_SAFE_INTEGER;
         return ia - ib;
@@ -321,7 +324,7 @@ export function buildProxyGroups({
             ...regularNames.filter((name) => !skipHongKong || !hongKong.has(name)),
             ...backupNames,
         ])];
-        return pool.length ? pool : [REJECT_TARGET];
+        return pool.length ? pool.sort((a, b) => lxyRank(a) - lxyRank(b)) : [REJECT_TARGET];
     };
     // Low-rate outlets that reached both YouTube and the download probe, followed by normal LXY.
     const bulkRank = new Map([
@@ -332,7 +335,7 @@ export function buildProxyGroups({
         "LXY-🇺🇸美国04|流媒体|0.1x",
     ].map((name, index) => [name, index]));
     const bulkMembers = regularNames.filter((name) => name.startsWith("LXY-"))
-        .sort((a, b) => (bulkRank.get(a) ?? Infinity) - (bulkRank.get(b) ?? Infinity))
+        .sort((a, b) => lxyRank(a) - lxyRank(b) || (bulkRank.get(a) ?? Infinity) - (bulkRank.get(b) ?? Infinity))
         .slice(0, 12);
 
     const groups: Array<ProxyGroup | null> = [
