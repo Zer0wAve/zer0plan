@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+import time
 import yaml
 from node_health import HOME, MIHOMO, SCRATCH, atomic_json
 
@@ -83,7 +84,12 @@ def verify_cloud(sha, snapshot):
     with tempfile.TemporaryDirectory(dir=SCRATCH,prefix='lxy-check-') as tmp:
         js=Path(tmp)/'override.js'; js.write_bytes(expected)
         for f in CONSUMERS:
-            c=yaml.safe_load(fetch(SUBSTORE+key+'/api/file/'+f))
+            endpoint=SUBSTORE+key+'/api/file/'+f
+            try:
+                content=fetch(endpoint)
+            except RuntimeError:
+                content=fetch(endpoint+'?cachebust='+str(time.time_ns()))
+            c=yaml.safe_load(content)
             validate(c,snapshot)
             # The iOS YAML overlay appends Homesweethome after JS has generated its pools.
             inputs = [node for node in c['proxies'] if f == 'desktop_noflw' or node['name'] != 'Homesweethome']
