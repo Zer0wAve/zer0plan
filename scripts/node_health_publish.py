@@ -4,7 +4,6 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
-import time
 import yaml
 from node_health import HOME, MIHOMO, SCRATCH, atomic_json
 
@@ -30,14 +29,15 @@ def git(cwd, *args, network=False):
 
 
 def fetch(url):
-    routes = (None, PROXY)
-    for proxy in routes:
+    last = 0
+    for proxy in (None, PROXY):
         route = ['--noproxy','*'] if proxy is None else ['--noproxy','','-x',proxy]
         p = subprocess.run(['curl','-q',*route,'-fsS','--max-time','18',url],
                            capture_output=True, timeout=20)
         if p.returncode == 0 and p.stdout:
             return p.stdout
-    raise RuntimeError(f'cloud fetch returned {p.returncode}; readback pending')
+        last = p.returncode
+    raise RuntimeError(f'cloud fetch {url.rsplit("/",1)[-1].split("?")[0]} returned {last}; readback pending')
 
 
 def groups(c):
@@ -83,7 +83,7 @@ def verify_cloud(sha, snapshot):
     with tempfile.TemporaryDirectory(dir=SCRATCH,prefix='lxy-check-') as tmp:
         js=Path(tmp)/'override.js'; js.write_bytes(expected)
         for f in CONSUMERS:
-            c=yaml.safe_load(fetch(SUBSTORE+key+'/api/file/'+f+'?cachebust='+str(time.time_ns())))
+            c=yaml.safe_load(fetch(SUBSTORE+key+'/api/file/'+f))
             validate(c,snapshot)
             # The iOS YAML overlay appends Homesweethome after JS has generated its pools.
             inputs = [node for node in c['proxies'] if f == 'desktop_noflw' or node['name'] != 'Homesweethome']
