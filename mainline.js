@@ -298,7 +298,10 @@ https://github.com/powerfullz/override-rules
   var lxy_health_default;
   var init_lxy_health = __esm({
     "src/lxy-health.json"() {
-      lxy_health_default = {};
+      lxy_health_default = {
+        "LXY-🇨🇳台湾专线01|BGP|流媒体": "degraded",
+        "LXY-🇬🇧英国伦敦01|CTCU|0.1x": "degraded"
+      };
     }
   });
 
