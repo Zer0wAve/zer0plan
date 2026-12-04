@@ -21,11 +21,7 @@ https://github.com/powerfullz/override-rules
 
 import { CDN_URL, PROXY_GROUPS } from "./constants";
 import { buildFeatureFlags } from "./args";
-import {
-    buildDownloadMembers,
-    buildProxyGroups,
-    buildTagssPool,
-} from "./proxy_groups";
+import { buildDownloadMembers, buildProxyGroups, buildTagssPool } from "./proxy_groups";
 import {
     getActiveCountryNames,
     parseBkupNodes,
@@ -82,7 +78,8 @@ function main(config: ClashConfig): ClashConfig {
     // tagss 专线节点先摘出来：不参与地区/bkup/低倍率分组，只进 AI/Google 池与 Discord 队尾。
     const { tagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
     const quarantined = regularNodes.filter((node) => isLxyQuarantined(node.name));
-    const eligibleNodes = regularNodes.filter((node) => !isLxyQuarantined(node.name))
+    const eligibleNodes = regularNodes
+        .filter((node) => !isLxyQuarantined(node.name))
         .sort((a, b) => lxyRank(a.name) - lxyRank(b.name));
     const { landingNodes, nonLandingNodes } = parseNodesByLanding(eligibleNodes);
     const landing = landingNodes.length > 0 && nonLandingNodes.length > 0;
@@ -138,7 +135,11 @@ function main(config: ClashConfig): ClashConfig {
     });
 
     if (quarantined.length) {
-        proxyGroups.push({ name: "LXY待复测", type: "select", proxies: quarantined.map((node) => node.name) });
+        proxyGroups.push({
+            name: "LXY待复测",
+            type: "select",
+            proxies: quarantined.map((node) => node.name),
+        });
     }
     const globalProxies = proxyGroups.map((item) => String(item.name));
     proxyGroups.push({

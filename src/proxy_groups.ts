@@ -231,7 +231,9 @@ export function buildProxyGroups({
     // 每个优先国家内的候选节点（实验性节点仅在手机手动模式下纳入）。
     const telegramCandidatesByCountry = telegramPreferredCountries.map((country) =>
         (countryNodes[country] || [])
-            .filter((node) => node.name?.startsWith("LXY-") && (telegramManual || !isExperimental(node)))
+            .filter(
+                (node) => node.name?.startsWith("LXY-") && (telegramManual || !isExperimental(node))
+            )
             .sort((a, b) => {
                 // 国家内优先级：实验性(低倍率) > 高级 > 标准
                 const rank = (node: ProxyNode) =>
@@ -259,7 +261,10 @@ export function buildProxyGroups({
     const telegramPool = [
         ...telegramLowCostFirst,
         ...telegramRegular,
-        ...nonLandingNodes.filter((node) => node.name?.startsWith("LXY-") && !isExperimental(node)).map((node) => node.name).filter(isNotNull),
+        ...nonLandingNodes
+            .filter((node) => node.name?.startsWith("LXY-") && !isExperimental(node))
+            .map((node) => node.name)
+            .filter(isNotNull),
     ].filter((name, idx, arr) => arr.indexOf(name) === idx);
 
     // 按实测名次重排：名单内的按名次，未列出的在原优先级后面（sort 稳定，相对顺序不变）。
@@ -356,12 +361,17 @@ export function buildProxyGroups({
     const backupNames = bkupNodes.map((node) => node.name).filter(isNotNull);
     const generalPool = (skipHongKong: boolean) => {
         const hongKong = new Set((countryNodes["香港"] || []).map((node) => node.name));
-        const pool = [...new Set([
-            ...countryNames.filter((country) => !skipHongKong || country !== "香港")
-                .flatMap((country) => countryNodes[country].map((node) => node.name).filter(isNotNull)),
-            ...regularNames.filter((name) => !skipHongKong || !hongKong.has(name)),
-            ...backupNames,
-        ])];
+        const pool = [
+            ...new Set([
+                ...countryNames
+                    .filter((country) => !skipHongKong || country !== "香港")
+                    .flatMap((country) =>
+                        countryNodes[country].map((node) => node.name).filter(isNotNull)
+                    ),
+                ...regularNames.filter((name) => !skipHongKong || !hongKong.has(name)),
+                ...backupNames,
+            ]),
+        ];
         return pool.length ? pool.sort((a, b) => lxyRank(a) - lxyRank(b)) : [REJECT_TARGET];
     };
     // Video 与 下载专用 共用同一份低倍率 LXY 名单；口径唯一实现在 buildDownloadMembers()。
@@ -380,9 +390,10 @@ export function buildProxyGroups({
             name: PROXY_GROUPS.MANUAL,
             icon: `${CDN_URL}/gh/shindgewongxj/WHATSINStash@master/icon/select.png`,
             type: "select",
-            proxies: regularNames.length || hasBkup
-                ? [...regularNames, ...(hasBkup ? [PROXY_GROUPS.BKUP] : [])]
-                : [REJECT_TARGET],
+            proxies:
+                regularNames.length || hasBkup
+                    ? [...regularNames, ...(hasBkup ? [PROXY_GROUPS.BKUP] : [])]
+                    : [REJECT_TARGET],
         },
         // 3. 自动选择
         {

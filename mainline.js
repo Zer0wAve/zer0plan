@@ -593,7 +593,9 @@ https://github.com/powerfullz/override-rules
     const isExperimental = (node) => Boolean(node.name?.includes("实验性"));
     const isAdvanced = (node) => Boolean(node.name?.includes("高级"));
     const telegramCandidatesByCountry = telegramPreferredCountries.map(
-      (country) => (countryNodes[country] || []).filter((node) => node.name?.startsWith("LXY-") && (telegramManual || !isExperimental(node))).sort((a, b) => {
+      (country) => (countryNodes[country] || []).filter(
+        (node) => node.name?.startsWith("LXY-") && (telegramManual || !isExperimental(node))
+      ).sort((a, b) => {
         const rank = (node) => isExperimental(node) ? 0 : isAdvanced(node) ? 1 : 2;
         return rank(a) - rank(b);
       })
@@ -681,11 +683,15 @@ https://github.com/powerfullz/override-rules
     const backupNames = bkupNodes.map((node) => node.name).filter(isNotNull);
     const generalPool = (skipHongKong) => {
       const hongKong = new Set((countryNodes["香港"] || []).map((node) => node.name));
-      const pool = [.../* @__PURE__ */ new Set([
-        ...countryNames.filter((country) => !skipHongKong || country !== "香港").flatMap((country) => countryNodes[country].map((node) => node.name).filter(isNotNull)),
-        ...regularNames.filter((name) => !skipHongKong || !hongKong.has(name)),
-        ...backupNames
-      ])];
+      const pool = [
+        .../* @__PURE__ */ new Set([
+          ...countryNames.filter((country) => !skipHongKong || country !== "香港").flatMap(
+            (country) => countryNodes[country].map((node) => node.name).filter(isNotNull)
+          ),
+          ...regularNames.filter((name) => !skipHongKong || !hongKong.has(name)),
+          ...backupNames
+        ])
+      ];
       return pool.length ? pool.sort((a, b) => lxyRank(a) - lxyRank(b)) : [REJECT_TARGET];
     };
     const bulkMembers = downloadMembers;
@@ -1573,7 +1579,11 @@ https://github.com/powerfullz/override-rules
           telegramManual
         });
         if (quarantined.length) {
-          proxyGroups.push({ name: "LXY待复测", type: "select", proxies: quarantined.map((node) => node.name) });
+          proxyGroups.push({
+            name: "LXY待复测",
+            type: "select",
+            proxies: quarantined.map((node) => node.name)
+          });
         }
         const globalProxies = proxyGroups.map((item) => String(item.name));
         proxyGroups.push({
