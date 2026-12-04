@@ -153,7 +153,6 @@ function main(config: ClashConfig): ClashConfig {
     const finalRules = buildRules({
         processRulesEnabled,
         countryNames,
-        tagssBrowseGroup: tagssBrowseEnabled ? PROXY_GROUPS.TAGSS_BROWSE : undefined,
         downloadGroup: downloadMembers.length > 0 ? PROXY_GROUPS.DOWNLOAD : undefined,
     });
 

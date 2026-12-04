@@ -1,4 +1,4 @@
-import { DOWNLOAD_HOSTS, NODE_SUFFIX, PROXY_GROUPS, TAGSS_BROWSE_HOSTS } from "./constants";
+import { DOWNLOAD_HOSTS, NODE_SUFFIX, PROXY_GROUPS } from "./constants";
 
 /** acgrip 按出口地区拦截：日本/英国/德国出口整站 403，港/台/新/美实测均 200。
  *  这里按优先级挑一个「地区组已生成」的国家，避免引用不存在的组导致配置致命错误。
@@ -7,7 +7,6 @@ const ACGRIP_COUNTRIES = ["香港", "台湾", "新加坡", "美国"];
 
 const baseRules = (
     acgripGroup: string | undefined,
-    tagssBrowseGroup: string | undefined,
     downloadGroup: string | undefined
 ): string[] => [
     // acgrip 直连 5–35s 常超时，必须走代理；但它不能共用 zer0proxy 的目标组：
@@ -22,12 +21,6 @@ const baseRules = (
     // StaticResources 之前：objects.githubusercontent.com 等会被这些宽泛规则先接走。
     // 组不存在（订阅里没有 LXY 节点）时不生成，避免引用缺失组导致配置致命错误。
     ...(downloadGroup ? DOWNLOAD_HOSTS.map((host) => `DOMAIN,${host},${downloadGroup}`) : []),
-    // 浏览缺省走 tagss 的产品，把 cdk / Cloudflare 挑战域名显式钉到 tagss浏览：
-    // 它们本来只靠 MATCH → Final → 选择代理 兜底，Stash 的 GEOIP/fake-ip 行为差异会
-    // 让其中一端落到 LXY 或 DIRECT，实测 LXY 出口过不了 Cloudflare 验证。
-    ...(tagssBrowseGroup
-        ? TAGSS_BROWSE_HOSTS.map(({ rule, host }) => `${rule},${host},${tagssBrowseGroup}`)
-        : []),
     `RULE-SET,ADBlock,${PROXY_GROUPS.AD_BLOCK}`,
     `RULE-SET,AdditionalFilter,${PROXY_GROUPS.AD_BLOCK}`,
     // Discord 单独路由（2026-12-02）。原来 discord.com / discord.gg 由 GFWList 兜到
@@ -122,13 +115,10 @@ const processDirectRules = [
 export function buildRules({
     processRulesEnabled,
     countryNames,
-    tagssBrowseGroup,
     downloadGroup,
 }: {
     processRulesEnabled: boolean;
     countryNames: string[];
-    /** 浏览缺省走 tagss 时 `tagss浏览` 组名；不生成该组时为空。 */
-    tagssBrowseGroup?: string;
     /** `下载专用` 组名；订阅里没有 LXY 节点时为空。 */
     downloadGroup?: string;
 }): string[] {
@@ -137,7 +127,6 @@ export function buildRules({
     // 也不要引用一个不存在的组把整份配置打成致命错误）。
     const rules = baseRules(
         acgripCountry ? `${acgripCountry}${NODE_SUFFIX}` : undefined,
-        tagssBrowseGroup,
         downloadGroup
     );
 

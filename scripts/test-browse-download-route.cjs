@@ -38,10 +38,17 @@ const DOWNLOAD_RULES = [
     "DOMAIN,registry.ollama.ai,下载专用",
 ];
 
-const BROWSE_RULES = [
-    "DOMAIN,cdk.linux.do,tagss浏览",
-    "DOMAIN-SUFFIX,challenges.cloudflare.com,tagss浏览",
-];
+// 浏览缺省不再为个别域名开洞（2026-12-04）：cdk / Cloudflare 挑战域名按普通网页走
+// MATCH → Final → 选择代理。这里只断言「产物里没有它们的显式规则」+ 兜底链完好；
+// 「实际命中 MATCH」的运行时证据由发布验收在真实内核日志里取。
+const NO_SPECIAL_RULES = ["cdk.linux.do", "challenges.cloudflare.com"];
+
+function assertNoSpecialRules(config, label) {
+    for (const host of NO_SPECIAL_RULES) {
+        const hit = config.rules.find((r) => r.includes(host));
+        assert.equal(hit, undefined, `${label}: 仍为 ${host} 生成显式规则 ${hit}`);
+    }
+}
 
 function assertRuleTargetsExist(config) {
     const groups = new Set(config["proxy-groups"].map((g) => g.name));
@@ -77,9 +84,7 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         !base["proxy-groups"].some((g) => g.name === "tagss浏览"),
         `${file}: 默认参数生成了 tagss浏览`
     );
-    for (const rule of BROWSE_RULES) {
-        assert.ok(!base.rules.includes(rule), `${file}: 默认参数生成了 ${rule}`);
-    }
+    assertNoSpecialRules(base, `${file}: 默认参数`);
     const download = group(base, "下载专用");
     assert.equal(download.type, "fallback", `${file}: 下载专用 必须是 fallback`);
     assert.ok(
@@ -144,18 +149,17 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         !tagssBrowse.proxies.includes(TAG_TOR) && !tagssBrowse.proxies.includes(TAG_DE),
         `${file}: tagss浏览 含排除节点`
     );
-    for (const rule of BROWSE_RULES) {
-        const at = browse.rules.indexOf(rule);
-        assert.ok(at >= 0, `${file}: 缺少 ${rule}`);
-        assert.ok(
-            at < browse.rules.findIndex((r) => r.startsWith("RULE-SET,StaticResources,")),
-            `${file}: ${rule} 晚于静态资源`
-        );
-        assert.ok(
-            at < browse.rules.findIndex((r) => r.startsWith("GEOIP,cn,")),
-            `${file}: ${rule} 晚于 GEOIP,cn`
-        );
-    }
+    assertNoSpecialRules(browse, `${file}: browse=tagss`);
+    // cdk / 挑战域名按普通网页走：MATCH → Final → 选择代理 → tagss浏览
+    assert.equal(browse.rules[browse.rules.length - 1], "MATCH,Final", `${file}: MATCH 不在末位`);
+    assert.equal(
+        browse.rules.filter((r) => r === "MATCH,Final").length,
+        1,
+        `${file}: MATCH,Final 重复`
+    );
+    assert.equal(group(browse, "Final").type, "select", `${file}: Final 不是 select`);
+    assert.equal(group(browse, "Final").proxies[0], "选择代理", `${file}: Final 首选不是选择代理`);
+    assert.equal(select.proxies[0], "tagss浏览", `${file}: 浏览缺省链没有落在 tagss浏览`);
     // AI/Google/Discord 不受影响：AI/Google 仍纯 tagss，Discord 仍 LXY 在前
     assert.equal(group(browse, "AI服务").proxies[0], "AI故障转移", `${file}: AI服务 入口变了`);
     assert.equal(
@@ -182,9 +186,7 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         !noTag["proxy-groups"].some((g) => g.name === "tagss浏览"),
         `${file}: 无 tagss 仍生成 tagss浏览`
     );
-    for (const rule of BROWSE_RULES) {
-        assert.ok(!noTag.rules.includes(rule), `${file}: 无 tagss 仍生成 ${rule}`);
-    }
+    assertNoSpecialRules(noTag, `${file}: 无 tagss`);
     assert.ok(group(noTag, "下载专用").proxies.length > 0, `${file}: 无 tagss 时下载专用丢了`);
     assertRuleTargetsExist(noTag);
 
@@ -202,6 +204,7 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
 
 console.log(
     "PASS: browse=tagss → 选择代理首位 tagss浏览（fallback、纯 tagss、排除节点不进池、购物手选保留）；" +
+        "cdk/challenges 无显式规则、按 MATCH→Final→选择代理→tagss浏览 兜底；" +
         "下载专用 = 纯 LXY fallback 且规则前置于 GEOSITE,github/静态资源/GEOIP；" +
         "默认参数与无 tagss 场景保持原缺省；GEOIP,cn 直连仍在；无悬空组引用"
 );

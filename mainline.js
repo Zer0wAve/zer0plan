@@ -73,7 +73,7 @@ https://github.com/powerfullz/override-rules
   });
 
   // src/constants.ts
-  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, TAGSS_BROWSE_HOSTS, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
+  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
   var init_constants = __esm({
     "src/constants.ts"() {
       "use strict";
@@ -124,10 +124,6 @@ https://github.com/powerfullz/override-rules
         "TAG-🇩🇪 德国丨1x DE",
         // 实验节点：不稳定，不进自动池
         "TAG-🇺🇸 美国-实验节点丨1x US"
-      ];
-      TAGSS_BROWSE_HOSTS = [
-        { rule: "DOMAIN", host: "cdk.linux.do" },
-        { rule: "DOMAIN-SUFFIX", host: "challenges.cloudflare.com" }
       ];
       DOWNLOAD_HOSTS = [
         // GitHub：release 资源 / LFS / tarball（网页浏览仍走 GEOSITE,github）
@@ -1091,13 +1087,11 @@ https://github.com/powerfullz/override-rules
   function buildRules({
     processRulesEnabled,
     countryNames,
-    tagssBrowseGroup,
     downloadGroup
   }) {
     const acgripCountry = ACGRIP_COUNTRIES.find((c) => countryNames.includes(c));
     const rules = baseRules(
       acgripCountry ? `${acgripCountry}${NODE_SUFFIX}` : void 0,
-      tagssBrowseGroup,
       downloadGroup
     );
     return processRulesEnabled ? [...processDirectRules, ...rules] : rules;
@@ -1108,7 +1102,7 @@ https://github.com/powerfullz/override-rules
       "use strict";
       init_constants();
       ACGRIP_COUNTRIES = ["香港", "台湾", "新加坡", "美国"];
-      baseRules = (acgripGroup, tagssBrowseGroup, downloadGroup) => [
+      baseRules = (acgripGroup, downloadGroup) => [
         // acgrip 直连 5–35s 常超时，必须走代理；但它不能共用 zer0proxy 的目标组：
         // 那是 选择代理，Windows 上前者默认指向 低倍率节点（url-test，含日本实验性节点），
         // 竞速到日本出口就整站 403（实测日本节点根域/forum.php/帖子页全 403，
@@ -1121,10 +1115,6 @@ https://github.com/powerfullz/override-rules
         // StaticResources 之前：objects.githubusercontent.com 等会被这些宽泛规则先接走。
         // 组不存在（订阅里没有 LXY 节点）时不生成，避免引用缺失组导致配置致命错误。
         ...downloadGroup ? DOWNLOAD_HOSTS.map((host) => `DOMAIN,${host},${downloadGroup}`) : [],
-        // 浏览缺省走 tagss 的产品，把 cdk / Cloudflare 挑战域名显式钉到 tagss浏览：
-        // 它们本来只靠 MATCH → Final → 选择代理 兜底，Stash 的 GEOIP/fake-ip 行为差异会
-        // 让其中一端落到 LXY 或 DIRECT，实测 LXY 出口过不了 Cloudflare 验证。
-        ...tagssBrowseGroup ? TAGSS_BROWSE_HOSTS.map(({ rule, host }) => `${rule},${host},${tagssBrowseGroup}`) : [],
         `RULE-SET,ADBlock,${PROXY_GROUPS.AD_BLOCK}`,
         `RULE-SET,AdditionalFilter,${PROXY_GROUPS.AD_BLOCK}`,
         // Discord 单独路由（2026-12-02）。原来 discord.com / discord.gg 由 GFWList 兜到
@@ -1596,7 +1586,6 @@ https://github.com/powerfullz/override-rules
         const finalRules = buildRules({
           processRulesEnabled,
           countryNames,
-          tagssBrowseGroup: tagssBrowseEnabled ? PROXY_GROUPS.TAGSS_BROWSE : void 0,
           downloadGroup: downloadMembers.length > 0 ? PROXY_GROUPS.DOWNLOAD : void 0
         });
         return {

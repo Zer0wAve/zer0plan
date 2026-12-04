@@ -63,22 +63,6 @@ export const TAGSS_EXCLUDED_NODES: readonly string[] = [
 ];
 
 /**
- * 浏览走 tagss 时，必须显式钉到 tagss 的域名（`browse=tagss` 才生效）。
- * 走 domain 规则而不是靠尾部 GEOIP/MATCH，是因为 fake-ip 与 Stash 的
- * GEOIP 行为不一致，靠兜底会在某一端落到 LXY 或 DIRECT。
- *
- * - `cdk.linux.do`：linux.do 的兑换/验证入口（解析到境外 174.37.154.236），
- *   实测 LXY 出口过不了 Cloudflare 验证、tagss 出口可以直接进。
- * - `challenges.cloudflare.com`（含 `*.challenges.cloudflare.com`，如 brunhild）：
- *   Cloudflare Turnstile 的 iframe 域名；实测只被 `MATCH → Final` 接住，
- *   出口换了才会跟着换，所以要跟 cdk 一起钉死。
- */
-export const TAGSS_BROWSE_HOSTS: readonly { rule: string; host: string }[] = [
-    { rule: "DOMAIN", host: "cdk.linux.do" },
-    { rule: "DOMAIN-SUFFIX", host: "challenges.cloudflare.com" },
-];
-
-/**
  * 批量下载专用主机（`下载专用` 组，只放 LXY 常规节点）。
  *
  * 只收**不与正常网页共用**的精确主机：GitHub 的 release/LFS/tarball 主机、
