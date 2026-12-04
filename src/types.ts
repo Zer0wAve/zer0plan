@@ -10,6 +10,8 @@ export interface ScriptArgs {
     tun?: string;
     process?: string;
     telegram?: string;
+    /** `browse=tagss`：未命中规则的网页默认走 `tagss浏览`（纯 tagss 自动组）。 */
+    browse?: string;
 }
 
 export type GroupType = 0 | 1 | 2;
@@ -25,6 +27,7 @@ export interface FeatureFlags {
     tunEnabled: boolean;
     processRulesEnabled: boolean;
     telegramManual: boolean;
+    browseTagss: boolean;
 }
 
 export interface ProxyNode {
@@ -200,6 +203,8 @@ export interface BuildBaseListsInput {
     regexFilter: boolean;
     /** 是否存在 tagss 节点（决定 选择代理 是否挂 tagss专线 入口）。 */
     hasTagss: boolean;
+    /** 是否存在可用的 `tagss浏览` 组（browse=tagss 且 tagss 池非空）。 */
+    hasTagssBrowse: boolean;
 }
 
 export interface BuildProxyGroupsInput {
@@ -214,6 +219,12 @@ export interface BuildProxyGroupsInput {
     landingNodes: ProxyNode[];
     /** tagss 专线节点（前缀 TAG-），只进 AI/Google 池与 Discord 队尾。 */
     tagssNodes: ProxyNode[];
+    /** tagss 专线池（按实测名次排序，已排除排除节点）。 */
+    tagssOrdered: string[];
+    /** 是否生成 `tagss浏览` 组（browse=tagss 且池非空）。 */
+    browseTagss: boolean;
+    /** `下载专用` 组成员（纯 LXY；空则不生成该组）。 */
+    downloadMembers: string[];
     defaultProxies: string[];
     defaultProxiesDirect: string[];
     defaultSelector: string[];

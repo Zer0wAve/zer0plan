@@ -73,7 +73,7 @@ https://github.com/powerfullz/override-rules
   });
 
   // src/constants.ts
-  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, PROXY_GROUPS, countriesMeta;
+  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, TAGSS_BROWSE_HOSTS, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
   var init_constants = __esm({
     "src/constants.ts"() {
       "use strict";
@@ -125,6 +125,26 @@ https://github.com/powerfullz/override-rules
         // 实验节点：不稳定，不进自动池
         "TAG-🇺🇸 美国-实验节点丨1x US"
       ];
+      TAGSS_BROWSE_HOSTS = [
+        { rule: "DOMAIN", host: "cdk.linux.do" },
+        { rule: "DOMAIN-SUFFIX", host: "challenges.cloudflare.com" }
+      ];
+      DOWNLOAD_HOSTS = [
+        // GitHub：release 资源 / LFS / tarball（网页浏览仍走 GEOSITE,github）
+        "objects.githubusercontent.com",
+        "release-assets.githubusercontent.com",
+        "codeload.github.com",
+        // HuggingFace：模型文件 CDN 与 Xet 传输（huggingface.co 主页不收）
+        "cdn-lfs.huggingface.co",
+        "cdn-lfs-us-1.huggingface.co",
+        "cdn-lfs-eu-1.huggingface.co",
+        "cdn-lfs.hf.co",
+        "cas-bridge.xethub.hf.co",
+        "transfer.xethub.hf.co",
+        // 包与镜像：pypi 文件主机、ollama 的 blob 仓库
+        "files.pythonhosted.org",
+        "registry.ollama.ai"
+      ];
       PROXY_GROUPS = {
         SELECT: "选择代理",
         MANUAL: "手动选择",
@@ -151,6 +171,11 @@ https://github.com/powerfullz/override-rules
         // tagss 专线手选组：给「偶尔切到指定地区购物」用（日本/韩国/港台/澳新/东南亚/欧洲
         // 等小众地区都在这里），不进任何自动池，避免误耗 250G 专线流量。
         TAGSS_SELECT: "tagss专线",
+        // 浏览缺省自动组（fallback，纯 tagss）：`browse=tagss` 的产品把它放在 选择代理 首位，
+        // 让未命中规则的网页默认吃 tagss 而不是良云。手选仍走 `tagss专线`。
+        TAGSS_BROWSE: "tagss浏览",
+        // 批量下载专用（fallback，纯 LXY）：只给明确的下载主机与下载进程用，不进浏览缺省。
+        DOWNLOAD: "下载专用",
         BKUP: "bkup",
         EHENTAI: "E-Hentai",
         AD_BLOCK: "广告拦截",
@@ -284,6 +309,8 @@ https://github.com/powerfullz/override-rules
       tunEnabled: parseBool(args.tun),
       processRulesEnabled: parseBool(args.process),
       telegramManual: String(args.telegram ?? "").toLowerCase() === "manual",
+      // 浏览缺省开关：只有显式 `browse=tagss` 才改，默认保持原状（WSL/NAS/公开订阅不受影响）。
+      browseTagss: String(args.browse ?? "").toLowerCase() === "tagss",
       countryThreshold: parseNumber(args.threshold, 2)
     };
   }
@@ -491,6 +518,14 @@ https://github.com/powerfullz/override-rules
     });
     return ordered.length ? ordered.slice(0, maxMembers) : [];
   }
+  function buildTagssPool(tagssNodes) {
+    return buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
+  }
+  function buildDownloadMembers(nodes) {
+    return nodes.filter((node) => !/bkup/i.test(node.name || "")).map((node) => node.name).filter(isNotNull).filter((name) => name.startsWith("LXY-")).sort(
+      (a, b) => lxyRank(a) - lxyRank(b) || (DOWNLOAD_BULK_RANK.get(a) ?? Infinity) - (DOWNLOAD_BULK_RANK.get(b) ?? Infinity)
+    ).slice(0, 12);
+  }
   function buildProxyGroups({
     groupType,
     countryNames,
@@ -501,6 +536,9 @@ https://github.com/powerfullz/override-rules
     landing,
     landingNodes,
     tagssNodes,
+    tagssOrdered,
+    browseTagss,
+    downloadMembers,
     defaultProxies,
     defaultProxiesDirect,
     defaultSelector,
@@ -510,8 +548,6 @@ https://github.com/powerfullz/override-rules
     const hasTW = countryNames.includes("台湾");
     const hasHK = countryNames.includes("香港");
     const hasBkup = bkupNodes.length > 0;
-    const TAGSS_MAX_MEMBERS = 20;
-    const tagssOrdered = buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
     const tagssPool = tagssOrdered.length > 0 ? tagssOrdered : [REJECT_TARGET];
     const aiSafeMembers = tagssPool;
     const googleSafeProxies = tagssPool;
@@ -652,14 +688,7 @@ https://github.com/powerfullz/override-rules
       ])];
       return pool.length ? pool.sort((a, b) => lxyRank(a) - lxyRank(b)) : [REJECT_TARGET];
     };
-    const bulkRank = new Map([
-      "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
-      "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
-      "LXY-🇬🇧英国伦敦02|流媒体|0.1x",
-      "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
-      "LXY-🇺🇸美国04|流媒体|0.1x"
-    ].map((name, index) => [name, index]));
-    const bulkMembers = regularNames.filter((name) => name.startsWith("LXY-")).sort((a, b) => lxyRank(a) - lxyRank(b) || (bulkRank.get(a) ?? Infinity) - (bulkRank.get(b) ?? Infinity)).slice(0, 12);
+    const bulkMembers = downloadMembers;
     const groups = [
       // 1. 选择代理
       {
@@ -700,6 +729,22 @@ https://github.com/powerfullz/override-rules
         tolerance: 20,
         lazy: true
       },
+      // 4b. tagss浏览：browse=tagss 产品的浏览缺省自动组（fallback，纯 tagss）。
+      //     放 fallback 而不是 url-test：浏览要的是「稳定」，不是每次探测都换节点；
+      //     fallback 只在当前节点真挂时才往后掉。手选依旧走 tagss专线。
+      //     成员排除 TAGSS_EXCLUDED_NODES（Tor 段/德国/实验节点），与 AI/Google 同口径。
+      browseTagss && tagssOrdered.length > 0 ? {
+        name: PROXY_GROUPS.TAGSS_BROWSE,
+        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+        type: "fallback",
+        url: "https://www.google.com/generate_204",
+        "expected-status": "204",
+        interval: 60,
+        timeout: 5e3,
+        "max-failed-times": 2,
+        lazy: true,
+        proxies: tagssOrdered
+      } : null,
       // 5. AI服务：默认使用列表末尾的 AI故障转移；手选候选也只列安全池里的具体节点，
       //    不再挂“美国节点”等地区组（组内会包含已知送中节点，成为绕过排除的路径）。
       {
@@ -822,6 +867,20 @@ https://github.com/powerfullz/override-rules
         lazy: true,
         proxies: bulkMembers.length ? bulkMembers : [REJECT_TARGET]
       },
+      // 15a. 下载专用：批量下载主机的专属出口（fallback，纯 LXY，不含 tagss）。
+      //      用 fallback 保证一个大文件不会因中途竞速换节点而断；成员只放 LXY 常规节点，
+      //      不进任何浏览缺省。组为空（订阅里没有 LXY）时不生成，规则也随之不生成。
+      downloadMembers.length > 0 ? {
+        name: PROXY_GROUPS.DOWNLOAD,
+        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Download.png`,
+        type: "fallback",
+        url: SPEEDTEST_URL,
+        interval: 60,
+        timeout: 5e3,
+        "max-failed-times": 2,
+        lazy: true,
+        proxies: downloadMembers
+      } : null,
       // 地区节点 (dynamic, placed between Video and LOW_COST)
       ...countryNames.map((country) => {
         const meta = countriesMeta[country];
@@ -913,7 +972,7 @@ https://github.com/powerfullz/override-rules
     ];
     return groups.filter(isNotNull);
   }
-  var TAGSS_EXCLUDED_SET;
+  var TAGSS_EXCLUDED_SET, TAGSS_MAX_MEMBERS, DOWNLOAD_BULK_RANK;
   var init_proxy_groups = __esm({
     "src/proxy_groups.ts"() {
       "use strict";
@@ -921,6 +980,16 @@ https://github.com/powerfullz/override-rules
       init_utils();
       init_lxy_health2();
       TAGSS_EXCLUDED_SET = new Set(TAGSS_EXCLUDED_NODES.map((name) => name.trim()));
+      TAGSS_MAX_MEMBERS = 20;
+      DOWNLOAD_BULK_RANK = new Map(
+        [
+          "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
+          "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
+          "LXY-🇬🇧英国伦敦02|流媒体|0.1x",
+          "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
+          "LXY-🇺🇸美国04|流媒体|0.1x"
+        ].map((name, index) => [name, index])
+      );
     }
   });
 
@@ -1015,10 +1084,16 @@ https://github.com/powerfullz/override-rules
   // src/rules.ts
   function buildRules({
     processRulesEnabled,
-    countryNames
+    countryNames,
+    tagssBrowseGroup,
+    downloadGroup
   }) {
     const acgripCountry = ACGRIP_COUNTRIES.find((c) => countryNames.includes(c));
-    const rules = baseRules(acgripCountry ? `${acgripCountry}${NODE_SUFFIX}` : void 0);
+    const rules = baseRules(
+      acgripCountry ? `${acgripCountry}${NODE_SUFFIX}` : void 0,
+      tagssBrowseGroup,
+      downloadGroup
+    );
     return processRulesEnabled ? [...processDirectRules, ...rules] : rules;
   }
   var ACGRIP_COUNTRIES, baseRules, processDirectRules;
@@ -1027,7 +1102,7 @@ https://github.com/powerfullz/override-rules
       "use strict";
       init_constants();
       ACGRIP_COUNTRIES = ["香港", "台湾", "新加坡", "美国"];
-      baseRules = (acgripGroup) => [
+      baseRules = (acgripGroup, tagssBrowseGroup, downloadGroup) => [
         // acgrip 直连 5–35s 常超时，必须走代理；但它不能共用 zer0proxy 的目标组：
         // 那是 选择代理，Windows 上前者默认指向 低倍率节点（url-test，含日本实验性节点），
         // 竞速到日本出口就整站 403（实测日本节点根域/forum.php/帖子页全 403，
@@ -1036,6 +1111,14 @@ https://github.com/powerfullz/override-rules
         // Explicit proxy exceptions take precedence over broad direct domains.
         `RULE-SET,zer0proxy,${PROXY_GROUPS.SELECT}`,
         `RULE-SET,zer0direct,DIRECT`,
+        // 批量下载主机 → 下载专用（纯 LXY，不含 tagss）。放在 GEOSITE,github 与
+        // StaticResources 之前：objects.githubusercontent.com 等会被这些宽泛规则先接走。
+        // 组不存在（订阅里没有 LXY 节点）时不生成，避免引用缺失组导致配置致命错误。
+        ...downloadGroup ? DOWNLOAD_HOSTS.map((host) => `DOMAIN,${host},${downloadGroup}`) : [],
+        // 浏览缺省走 tagss 的产品，把 cdk / Cloudflare 挑战域名显式钉到 tagss浏览：
+        // 它们本来只靠 MATCH → Final → 选择代理 兜底，Stash 的 GEOIP/fake-ip 行为差异会
+        // 让其中一端落到 LXY 或 DIRECT，实测 LXY 出口过不了 Cloudflare 验证。
+        ...tagssBrowseGroup ? TAGSS_BROWSE_HOSTS.map(({ rule, host }) => `${rule},${host},${tagssBrowseGroup}`) : [],
         `RULE-SET,ADBlock,${PROXY_GROUPS.AD_BLOCK}`,
         `RULE-SET,AdditionalFilter,${PROXY_GROUPS.AD_BLOCK}`,
         // Discord 单独路由（2026-12-02）。原来 discord.com / discord.gg 由 GFWList 兜到
@@ -1340,12 +1423,15 @@ https://github.com/powerfullz/override-rules
     countryNames,
     nonLandingNodes,
     regexFilter,
-    hasTagss
+    hasTagss,
+    hasTagssBrowse
   }) {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
     const lowCost = lowCostNodes.length > 0;
     const tagssEntry = hasTagss ? [PROXY_GROUPS.TAGSS_SELECT] : [];
+    const tagssBrowseEntry = hasTagssBrowse ? [PROXY_GROUPS.TAGSS_BROWSE] : [];
     const defaultSelector = buildList(
+      ...tagssBrowseEntry,
       PROXY_GROUPS.FALLBACK,
       PROXY_GROUPS.AUTO,
       landing && PROXY_GROUPS.LANDING,
@@ -1431,7 +1517,8 @@ https://github.com/powerfullz/override-rules
           tunEnabled,
           countryThreshold,
           processRulesEnabled,
-          telegramManual
+          telegramManual,
+          browseTagss
         } = buildFeatureFlags(rawArgs);
         if (!config.proxies || !Array.isArray(config.proxies)) {
           throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
@@ -1446,6 +1533,9 @@ https://github.com/powerfullz/override-rules
         const countryNodes = parseCountries(activeNodes);
         const lowCostNodes = parseLowCost(activeNodes);
         const countryNames = getActiveCountryNames(countryNodes, countryThreshold);
+        const tagssOrdered = buildTagssPool(tagssNodes);
+        const tagssBrowseEnabled = browseTagss && tagssOrdered.length > 0;
+        const downloadMembers = buildDownloadMembers(effectiveNodes);
         const {
           defaultProxies,
           defaultProxiesDirect,
@@ -1458,7 +1548,8 @@ https://github.com/powerfullz/override-rules
           countryNames,
           nonLandingNodes,
           regexFilter,
-          hasTagss: tagssNodes.length > 0
+          hasTagss: tagssNodes.length > 0,
+          hasTagssBrowse: tagssBrowseEnabled
         });
         const proxyGroups = buildProxyGroups({
           regexFilter,
@@ -1471,6 +1562,9 @@ https://github.com/powerfullz/override-rules
           landing,
           landingNodes,
           tagssNodes,
+          tagssOrdered,
+          browseTagss: tagssBrowseEnabled,
+          downloadMembers,
           defaultProxies,
           defaultProxiesDirect,
           defaultSelector,
@@ -1489,7 +1583,12 @@ https://github.com/powerfullz/override-rules
           type: "select",
           proxies: globalProxies
         });
-        const finalRules = buildRules({ processRulesEnabled, countryNames });
+        const finalRules = buildRules({
+          processRulesEnabled,
+          countryNames,
+          tagssBrowseGroup: tagssBrowseEnabled ? PROXY_GROUPS.TAGSS_BROWSE : void 0,
+          downloadGroup: downloadMembers.length > 0 ? PROXY_GROUPS.DOWNLOAD : void 0
+        });
         return {
           ...fullConfig && {
             "mixed-port": 7890,

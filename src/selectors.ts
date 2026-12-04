@@ -19,13 +19,17 @@ export function buildBaseLists({
     nonLandingNodes,
     regexFilter,
     hasTagss,
+    hasTagssBrowse,
 }: BuildBaseListsInput): BaseLists {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
     const lowCost = lowCostNodes.length > 0;
     // tagss专线 手选组入口：有 tagss 节点时挂进 选择代理，用户可临时把全局出口切到指定地区。
     const tagssEntry = hasTagss ? [PROXY_GROUPS.TAGSS_SELECT] : [];
+    // 浏览缺省：browse=tagss 的产品把纯 tagss 自动组放到首位（手选仍可用 tagss专线）。
+    const tagssBrowseEntry = hasTagssBrowse ? [PROXY_GROUPS.TAGSS_BROWSE] : [];
 
     const defaultSelector = buildList(
+        ...tagssBrowseEntry,
         PROXY_GROUPS.FALLBACK,
         PROXY_GROUPS.AUTO,
         landing && PROXY_GROUPS.LANDING,

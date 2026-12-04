@@ -62,6 +62,50 @@ export const TAGSS_EXCLUDED_NODES: readonly string[] = [
     "TAG-🇺🇸 美国-实验节点丨1x US",
 ];
 
+/**
+ * 浏览走 tagss 时，必须显式钉到 tagss 的域名（`browse=tagss` 才生效）。
+ * 走 domain 规则而不是靠尾部 GEOIP/MATCH，是因为 fake-ip 与 Stash 的
+ * GEOIP 行为不一致，靠兜底会在某一端落到 LXY 或 DIRECT。
+ *
+ * - `cdk.linux.do`：linux.do 的兑换/验证入口（解析到境外 174.37.154.236），
+ *   实测 LXY 出口过不了 Cloudflare 验证、tagss 出口可以直接进。
+ * - `challenges.cloudflare.com`（含 `*.challenges.cloudflare.com`，如 brunhild）：
+ *   Cloudflare Turnstile 的 iframe 域名；实测只被 `MATCH → Final` 接住，
+ *   出口换了才会跟着换，所以要跟 cdk 一起钉死。
+ */
+export const TAGSS_BROWSE_HOSTS: readonly { rule: string; host: string }[] = [
+    { rule: "DOMAIN", host: "cdk.linux.do" },
+    { rule: "DOMAIN-SUFFIX", host: "challenges.cloudflare.com" },
+];
+
+/**
+ * 批量下载专用主机（`下载专用` 组，只放 LXY 常规节点）。
+ *
+ * 只收**不与正常网页共用**的精确主机：GitHub 的 release/LFS/tarball 主机、
+ * HuggingFace 的 CDN/Xet 对象主机、PyPI 文件主机、Ollama 镜像仓库主机。
+ * `github.com` / `huggingface.co` 主页与网页 API 一律不收（整站分到 LXY 会让
+ * 正常网页绕过浏览缺省），`raw.githubusercontent.com` 也不收（与浏览 raw 文件共用）。
+ *
+ * tagss 的 250G 是浏览与 AI 的口粮，批量下载会一口吃光；这些主机必须钉在 LXY，
+ * 且 `下载专用` 组里不放 tagss、不放 DIRECT/REJECT（宁可下载失败，也不烧 tagss）。
+ */
+export const DOWNLOAD_HOSTS: readonly string[] = [
+    // GitHub：release 资源 / LFS / tarball（网页浏览仍走 GEOSITE,github）
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+    "codeload.github.com",
+    // HuggingFace：模型文件 CDN 与 Xet 传输（huggingface.co 主页不收）
+    "cdn-lfs.huggingface.co",
+    "cdn-lfs-us-1.huggingface.co",
+    "cdn-lfs-eu-1.huggingface.co",
+    "cdn-lfs.hf.co",
+    "cas-bridge.xethub.hf.co",
+    "transfer.xethub.hf.co",
+    // 包与镜像：pypi 文件主机、ollama 的 blob 仓库
+    "files.pythonhosted.org",
+    "registry.ollama.ai",
+];
+
 export const PROXY_GROUPS = {
     SELECT: "选择代理",
     MANUAL: "手动选择",
@@ -88,6 +132,11 @@ export const PROXY_GROUPS = {
     // tagss 专线手选组：给「偶尔切到指定地区购物」用（日本/韩国/港台/澳新/东南亚/欧洲
     // 等小众地区都在这里），不进任何自动池，避免误耗 250G 专线流量。
     TAGSS_SELECT: "tagss专线",
+    // 浏览缺省自动组（fallback，纯 tagss）：`browse=tagss` 的产品把它放在 选择代理 首位，
+    // 让未命中规则的网页默认吃 tagss 而不是良云。手选仍走 `tagss专线`。
+    TAGSS_BROWSE: "tagss浏览",
+    // 批量下载专用（fallback，纯 LXY）：只给明确的下载主机与下载进程用，不进浏览缺省。
+    DOWNLOAD: "下载专用",
     BKUP: "bkup",
     EHENTAI: "E-Hentai",
     AD_BLOCK: "广告拦截",

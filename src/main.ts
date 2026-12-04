@@ -21,7 +21,11 @@ https://github.com/powerfullz/override-rules
 
 import { CDN_URL, PROXY_GROUPS } from "./constants";
 import { buildFeatureFlags } from "./args";
-import { buildProxyGroups } from "./proxy_groups";
+import {
+    buildDownloadMembers,
+    buildProxyGroups,
+    buildTagssPool,
+} from "./proxy_groups";
 import {
     getActiveCountryNames,
     parseBkupNodes,
@@ -69,6 +73,7 @@ function main(config: ClashConfig): ClashConfig {
         countryThreshold,
         processRulesEnabled,
         telegramManual,
+        browseTagss,
     } = buildFeatureFlags(rawArgs);
 
     if (!config.proxies || !Array.isArray(config.proxies)) {
@@ -88,6 +93,12 @@ function main(config: ClashConfig): ClashConfig {
     const lowCostNodes = parseLowCost(activeNodes);
     const countryNames = getActiveCountryNames(countryNodes, countryThreshold);
 
+    // 浏览缺省（browse=tagss）只对显式传参的产品生效；WSL/NAS/公开订阅默认保持原状。
+    // tagss 池为空时自动退回原缺省（故障转移），不会把浏览打成 REJECT。
+    const tagssOrdered = buildTagssPool(tagssNodes);
+    const tagssBrowseEnabled = browseTagss && tagssOrdered.length > 0;
+    const downloadMembers = buildDownloadMembers(effectiveNodes);
+
     const {
         defaultProxies,
         defaultProxiesDirect,
@@ -101,6 +112,7 @@ function main(config: ClashConfig): ClashConfig {
         nonLandingNodes,
         regexFilter,
         hasTagss: tagssNodes.length > 0,
+        hasTagssBrowse: tagssBrowseEnabled,
     });
 
     const proxyGroups = buildProxyGroups({
@@ -114,6 +126,9 @@ function main(config: ClashConfig): ClashConfig {
         landing,
         landingNodes,
         tagssNodes,
+        tagssOrdered,
+        browseTagss: tagssBrowseEnabled,
+        downloadMembers,
         defaultProxies,
         defaultProxiesDirect,
         defaultSelector,
@@ -134,7 +149,12 @@ function main(config: ClashConfig): ClashConfig {
         proxies: globalProxies,
     });
 
-    const finalRules = buildRules({ processRulesEnabled, countryNames });
+    const finalRules = buildRules({
+        processRulesEnabled,
+        countryNames,
+        tagssBrowseGroup: tagssBrowseEnabled ? PROXY_GROUPS.TAGSS_BROWSE : undefined,
+        downloadGroup: downloadMembers.length > 0 ? PROXY_GROUPS.DOWNLOAD : undefined,
+    });
 
     return {
         ...(fullConfig && {

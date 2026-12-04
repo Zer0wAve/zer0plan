@@ -66,7 +66,7 @@ function isTagssExcluded(name: string): boolean {
  * 构造 tagss 专线有序候选：按实测名次排序，未列出的新节点追加在队尾；
  * 排除名单内的节点不进任何池。
  */
-function buildTagssOrdered(tagssNodes: ProxyNode[], maxMembers: number): string[] {
+export function buildTagssOrdered(tagssNodes: ProxyNode[], maxMembers: number): string[] {
     const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
     const ordered = [...tagssNodes]
         .map((node) => node.name)
@@ -81,6 +81,43 @@ function buildTagssOrdered(tagssNodes: ProxyNode[], maxMembers: number): string[
     return ordered.length ? ordered.slice(0, maxMembers) : [];
 }
 
+/** tagss 浏览池上限：与 AI/Google 池同量级（20 个 × 60s ≈ 20 次探测/分钟）。 */
+export const TAGSS_MAX_MEMBERS = 20;
+
+/** tagss 浏览池：实测名次排序，排除节点不进池；空数组表示这一端没有可用 tagss。 */
+export function buildTagssPool(tagssNodes: ProxyNode[]): string[] {
+    return buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
+}
+
+// Low-rate outlets that reached both YouTube and the download probe, followed by normal LXY.
+const DOWNLOAD_BULK_RANK = new Map(
+    [
+        "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
+        "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
+        "LXY-🇬🇧英国伦敦02|流媒体|0.1x",
+        "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
+        "LXY-🇺🇸美国04|流媒体|0.1x",
+    ].map((name, index) => [name, index])
+);
+
+/**
+ * `下载专用` 组成员：只取 LXY 常规节点（低倍率先行），**不含 tagss**。
+ * 传 nonLandingNodes（bkup 已在此处再排一次，和 Video 的口径一致）。
+ */
+export function buildDownloadMembers(nodes: ProxyNode[]): string[] {
+    return nodes
+        .filter((node) => !/bkup/i.test(node.name || ""))
+        .map((node) => node.name)
+        .filter(isNotNull)
+        .filter((name) => name.startsWith("LXY-"))
+        .sort(
+            (a, b) =>
+                lxyRank(a) - lxyRank(b) ||
+                (DOWNLOAD_BULK_RANK.get(a) ?? Infinity) - (DOWNLOAD_BULK_RANK.get(b) ?? Infinity)
+        )
+        .slice(0, 12);
+}
+
 export function buildProxyGroups({
     groupType,
     countryNames,
@@ -91,6 +128,9 @@ export function buildProxyGroups({
     landing,
     landingNodes,
     tagssNodes,
+    tagssOrdered,
+    browseTagss,
+    downloadMembers,
     defaultProxies,
     defaultProxiesDirect,
     defaultSelector,
@@ -111,8 +151,6 @@ export function buildProxyGroups({
     // fallback 只取第一个健康节点 → 顺序即体验；未列出的新节点排在队尾等下一轮实测。
     // 方案 A（用户 2026-12-03 确认）：AI/Google 池纯 tagss，tagss 全挂则 REJECT，
     // 绝不回落到 LXY / 通用地区组 / DIRECT —— 宁可断也不冒账号风控。
-    const TAGSS_MAX_MEMBERS = 20;
-    const tagssOrdered = buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
     const tagssPool = tagssOrdered.length > 0 ? tagssOrdered : [REJECT_TARGET];
 
     // AI 与 Google 共用同一 tagss 池（同一证据分级）。
@@ -326,17 +364,8 @@ export function buildProxyGroups({
         ])];
         return pool.length ? pool.sort((a, b) => lxyRank(a) - lxyRank(b)) : [REJECT_TARGET];
     };
-    // Low-rate outlets that reached both YouTube and the download probe, followed by normal LXY.
-    const bulkRank = new Map([
-        "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
-        "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
-        "LXY-🇬🇧英国伦敦02|流媒体|0.1x",
-        "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
-        "LXY-🇺🇸美国04|流媒体|0.1x",
-    ].map((name, index) => [name, index]));
-    const bulkMembers = regularNames.filter((name) => name.startsWith("LXY-"))
-        .sort((a, b) => lxyRank(a) - lxyRank(b) || (bulkRank.get(a) ?? Infinity) - (bulkRank.get(b) ?? Infinity))
-        .slice(0, 12);
+    // Video 与 下载专用 共用同一份低倍率 LXY 名单；口径唯一实现在 buildDownloadMembers()。
+    const bulkMembers = downloadMembers;
 
     const groups: Array<ProxyGroup | null> = [
         // 1. 选择代理
@@ -380,6 +409,24 @@ export function buildProxyGroups({
             tolerance: 20,
             lazy: true,
         },
+        // 4b. tagss浏览：browse=tagss 产品的浏览缺省自动组（fallback，纯 tagss）。
+        //     放 fallback 而不是 url-test：浏览要的是「稳定」，不是每次探测都换节点；
+        //     fallback 只在当前节点真挂时才往后掉。手选依旧走 tagss专线。
+        //     成员排除 TAGSS_EXCLUDED_NODES（Tor 段/德国/实验节点），与 AI/Google 同口径。
+        browseTagss && tagssOrdered.length > 0
+            ? {
+                  name: PROXY_GROUPS.TAGSS_BROWSE,
+                  icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+                  type: "fallback",
+                  url: "https://www.google.com/generate_204",
+                  "expected-status": "204",
+                  interval: 60,
+                  timeout: 5000,
+                  "max-failed-times": 2,
+                  lazy: true,
+                  proxies: tagssOrdered,
+              }
+            : null,
         // 5. AI服务：默认使用列表末尾的 AI故障转移；手选候选也只列安全池里的具体节点，
         //    不再挂“美国节点”等地区组（组内会包含已知送中节点，成为绕过排除的路径）。
         {
@@ -509,6 +556,22 @@ export function buildProxyGroups({
             lazy: true,
             proxies: bulkMembers.length ? bulkMembers : [REJECT_TARGET],
         },
+        // 15a. 下载专用：批量下载主机的专属出口（fallback，纯 LXY，不含 tagss）。
+        //      用 fallback 保证一个大文件不会因中途竞速换节点而断；成员只放 LXY 常规节点，
+        //      不进任何浏览缺省。组为空（订阅里没有 LXY）时不生成，规则也随之不生成。
+        downloadMembers.length > 0
+            ? {
+                  name: PROXY_GROUPS.DOWNLOAD,
+                  icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Download.png`,
+                  type: "fallback",
+                  url: SPEEDTEST_URL,
+                  interval: 60,
+                  timeout: 5000,
+                  "max-failed-times": 2,
+                  lazy: true,
+                  proxies: downloadMembers,
+              }
+            : null,
         // 地区节点 (dynamic, placed between Video and LOW_COST)
         ...countryNames.map((country) => {
             const meta = countriesMeta[country];

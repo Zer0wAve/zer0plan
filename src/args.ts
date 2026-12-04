@@ -33,6 +33,8 @@ export function buildFeatureFlags(args: ScriptArgs): FeatureFlags {
         tunEnabled: parseBool(args.tun),
         processRulesEnabled: parseBool(args.process),
         telegramManual: String(args.telegram ?? "").toLowerCase() === "manual",
+        // 浏览缺省开关：只有显式 `browse=tagss` 才改，默认保持原状（WSL/NAS/公开订阅不受影响）。
+        browseTagss: String(args.browse ?? "").toLowerCase() === "tagss",
         countryThreshold: parseNumber(args.threshold, 2),
     };
 }
