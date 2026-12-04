@@ -4,6 +4,7 @@ import {
     NODE_SUFFIX,
     PROXY_GROUPS,
     REJECT_TARGET,
+    TAGSS_BROWSE_MEASURED_ORDER,
     TAGSS_EXCLUDED_NODES,
     TAGSS_MEASURED_ORDER,
     countriesMeta,
@@ -63,12 +64,12 @@ function isTagssExcluded(name: string): boolean {
 }
 
 /**
- * 构造 tagss 专线有序候选：按实测名次排序，未列出的新节点追加在队尾；
+ * 构造 tagss 有序候选：按给定实测名次排序，未列出的新节点追加在队尾；
  * 排除名单内的节点不进任何池。
  */
-export function buildTagssOrdered(tagssNodes: ProxyNode[], maxMembers: number): string[] {
-    const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
-    const ordered = [...tagssNodes]
+function orderTagssByMeasured(tagssNodes: ProxyNode[], order: readonly string[]): string[] {
+    const rank = new Map(order.map((name, i) => [name, i]));
+    return [...tagssNodes]
         .map((node) => node.name)
         .filter(isNotNull)
         .filter((name) => !isTagssExcluded(name))
@@ -78,6 +79,10 @@ export function buildTagssOrdered(tagssNodes: ProxyNode[], maxMembers: number): 
             const ib = rank.get(b) ?? Number.MAX_SAFE_INTEGER;
             return ia - ib;
         });
+}
+
+export function buildTagssOrdered(tagssNodes: ProxyNode[], maxMembers: number): string[] {
+    const ordered = orderTagssByMeasured(tagssNodes, TAGSS_MEASURED_ORDER);
     return ordered.length ? ordered.slice(0, maxMembers) : [];
 }
 
@@ -87,6 +92,15 @@ export const TAGSS_MAX_MEMBERS = 20;
 /** tagss 浏览池：实测名次排序，排除节点不进池；空数组表示这一端没有可用 tagss。 */
 export function buildTagssPool(tagssNodes: ProxyNode[]): string[] {
     return buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
+}
+
+/**
+ * tagss **浏览**池：独立顺序（香港 01 首位 → 新加坡 03/02/01 原序 → 欧美后排），
+ * 只用于 `tagss浏览` 组；AI/Google/Discord 继续用 buildTagssPool 的旧口径。
+ */
+export function buildTagssBrowsePool(tagssNodes: ProxyNode[]): string[] {
+    const ordered = orderTagssByMeasured(tagssNodes, TAGSS_BROWSE_MEASURED_ORDER);
+    return ordered.length ? ordered.slice(0, TAGSS_MAX_MEMBERS) : [];
 }
 
 // Low-rate outlets that reached both YouTube and the download probe, followed by normal LXY.
@@ -118,6 +132,54 @@ export function buildDownloadMembers(nodes: ProxyNode[]): string[] {
         .slice(0, 12);
 }
 
+/**
+ * `browse=tagss` 产物的客户端功能排序：只重排组在 YAML / GLOBAL 里的展示顺序，
+ * 不改组名、图标、成员、规则或依赖。非 opt-in 产物不经过这里。
+ * 聚类：日常 → 地区/手选 → 下载/影音 → AI/Google → 通讯与其它。
+ */
+const PURPOSE_RANK: Record<string, number> = {
+    [PROXY_GROUPS.SELECT]: 0,
+    [PROXY_GROUPS.TAGSS_BROWSE]: 1,
+    [PROXY_GROUPS.FALLBACK]: 2,
+    [PROXY_GROUPS.AUTO]: 3,
+    [PROXY_GROUPS.MANUAL]: 10,
+    [PROXY_GROUPS.LOW_COST]: 12,
+    [PROXY_GROUPS.BKUP]: 13,
+    [PROXY_GROUPS.FRONT_PROXY]: 14,
+    [PROXY_GROUPS.LANDING]: 15,
+    [PROXY_GROUPS.TAGSS_SELECT]: 16,
+    [PROXY_GROUPS.VIDEO]: 20,
+    [PROXY_GROUPS.DOWNLOAD]: 21,
+    [PROXY_GROUPS.AI_SERVICE]: 30,
+    [PROXY_GROUPS.GOOGLE]: 31,
+    [PROXY_GROUPS.AI_FALLBACK]: 32,
+    [PROXY_GROUPS.GOOGLE_FALLBACK]: 33,
+    [PROXY_GROUPS.TELEGRAM]: 40,
+    [PROXY_GROUPS.DISCORD]: 41,
+    [PROXY_GROUPS.MICROSOFT]: 42,
+    [PROXY_GROUPS.GITHUB]: 43,
+    [PROXY_GROUPS.BILIBILI]: 44,
+    [PROXY_GROUPS.XBOX]: 45,
+    [PROXY_GROUPS.STATIC_RESOURCES]: 46,
+    [PROXY_GROUPS.EHENTAI]: 47,
+    [PROXY_GROUPS.AD_BLOCK]: 48,
+    [PROXY_GROUPS.FINAL]: 49,
+};
+
+/** 地区组（`<国家>节点`）统一排在 手动选择 之后、下载/影音之前。 */
+const REGION_CLUSTER_RANK = 11;
+
+function purposeRank(name: string): number {
+    const explicit = PURPOSE_RANK[name];
+    if (explicit !== undefined) return explicit;
+    if (name.endsWith(NODE_SUFFIX)) return REGION_CLUSTER_RANK;
+    return 50;
+}
+
+export function orderGroupsByPurpose(groups: ProxyGroup[]): ProxyGroup[] {
+    return [...groups].sort((a, b) => purposeRank(a.name) - purposeRank(b.name));
+}
+
 export function buildProxyGroups({
     groupType,
     countryNames,
@@ -129,6 +191,7 @@ export function buildProxyGroups({
     landingNodes,
     tagssNodes,
     tagssOrdered,
+    tagssBrowseOrdered,
     browseTagss,
     downloadMembers,
     defaultProxies,
@@ -423,19 +486,23 @@ export function buildProxyGroups({
         // 4b. tagss浏览：browse=tagss 产品的浏览缺省自动组（fallback，纯 tagss）。
         //     放 fallback 而不是 url-test：浏览要的是「稳定」，不是每次探测都换节点；
         //     fallback 只在当前节点真挂时才往后掉。手选依旧走 tagss专线。
-        //     成员排除 TAGSS_EXCLUDED_NODES（Tor 段/德国/实验节点），与 AI/Google 同口径。
-        browseTagss && tagssOrdered.length > 0
+        //     成员用**独立浏览池**（HK01 → SG03/02/01 → 欧美后排），与 AI/Google 池分开：
+        //     浏览要低延迟，AI/Google 要账号安全，两者不能互相污染。
+        //     健康检查换成小型公开 HTTPS 端点（Apple 68B / 200）：Google generate_204
+        //     对香港出口并非总是稳定，Cloudflare 端点又可能撞验证页；该端点已实测
+        //     香港/新加坡/日本均 200，且能正确认可香港 01。
+        browseTagss && tagssBrowseOrdered.length > 0
             ? {
                   name: PROXY_GROUPS.TAGSS_BROWSE,
                   icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
                   type: "fallback",
-                  url: "https://www.google.com/generate_204",
-                  "expected-status": "204",
+                  url: "https://www.apple.com/library/test/success.html",
+                  "expected-status": "200",
                   interval: 60,
                   timeout: 5000,
                   "max-failed-times": 2,
                   lazy: true,
-                  proxies: tagssOrdered,
+                  proxies: tagssBrowseOrdered,
               }
             : null,
         // 5. AI服务：默认使用列表末尾的 AI故障转移；手选候选也只列安全池里的具体节点，
@@ -679,5 +746,7 @@ export function buildProxyGroups({
         },
     ];
 
-    return groups.filter(isNotNull);
+    const finalGroups = groups.filter(isNotNull);
+    // 只有 browse=tagss 的产物按用途聚类展示；默认产物保持原组序，避免路由/UI 漂移。
+    return browseTagss ? orderGroupsByPurpose(finalGroups) : finalGroups;
 }

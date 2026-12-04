@@ -73,7 +73,7 @@ https://github.com/powerfullz/override-rules
   });
 
   // src/constants.ts
-  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
+  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, TAGSS_BROWSE_MEASURED_ORDER, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
   var init_constants = __esm({
     "src/constants.ts"() {
       "use strict";
@@ -124,6 +124,10 @@ https://github.com/powerfullz/override-rules
         "TAG-🇩🇪 德国丨1x DE",
         // 实验节点：不稳定，不进自动池
         "TAG-🇺🇸 美国-实验节点丨1x US"
+      ];
+      TAGSS_BROWSE_MEASURED_ORDER = [
+        "TAG-🇭🇰 香港 01丨1x HK",
+        ...TAGSS_MEASURED_ORDER
       ];
       DOWNLOAD_HOSTS = [
         // GitHub：release 资源 / LFS / tarball（网页浏览仍走 GEOSITE,github）
@@ -505,22 +509,38 @@ https://github.com/powerfullz/override-rules
   function isTagssExcluded(name) {
     return TAGSS_EXCLUDED_SET.has(name.trim());
   }
-  function buildTagssOrdered(tagssNodes, maxMembers) {
-    const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
-    const ordered = [...tagssNodes].map((node) => node.name).filter(isNotNull).filter((name) => !isTagssExcluded(name)).filter((name, idx, arr) => arr.indexOf(name) === idx).sort((a, b) => {
+  function orderTagssByMeasured(tagssNodes, order) {
+    const rank = new Map(order.map((name, i) => [name, i]));
+    return [...tagssNodes].map((node) => node.name).filter(isNotNull).filter((name) => !isTagssExcluded(name)).filter((name, idx, arr) => arr.indexOf(name) === idx).sort((a, b) => {
       const ia = rank.get(a) ?? Number.MAX_SAFE_INTEGER;
       const ib = rank.get(b) ?? Number.MAX_SAFE_INTEGER;
       return ia - ib;
     });
+  }
+  function buildTagssOrdered(tagssNodes, maxMembers) {
+    const ordered = orderTagssByMeasured(tagssNodes, TAGSS_MEASURED_ORDER);
     return ordered.length ? ordered.slice(0, maxMembers) : [];
   }
   function buildTagssPool(tagssNodes) {
     return buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
   }
+  function buildTagssBrowsePool(tagssNodes) {
+    const ordered = orderTagssByMeasured(tagssNodes, TAGSS_BROWSE_MEASURED_ORDER);
+    return ordered.length ? ordered.slice(0, TAGSS_MAX_MEMBERS) : [];
+  }
   function buildDownloadMembers(nodes) {
     return nodes.filter((node) => !/bkup/i.test(node.name || "")).map((node) => node.name).filter(isNotNull).filter((name) => name.startsWith("LXY-")).sort(
       (a, b) => lxyRank(a) - lxyRank(b) || (DOWNLOAD_BULK_RANK.get(a) ?? Infinity) - (DOWNLOAD_BULK_RANK.get(b) ?? Infinity)
     ).slice(0, 12);
+  }
+  function purposeRank(name) {
+    const explicit = PURPOSE_RANK[name];
+    if (explicit !== void 0) return explicit;
+    if (name.endsWith(NODE_SUFFIX)) return REGION_CLUSTER_RANK;
+    return 50;
+  }
+  function orderGroupsByPurpose(groups) {
+    return [...groups].sort((a, b) => purposeRank(a.name) - purposeRank(b.name));
   }
   function buildProxyGroups({
     groupType,
@@ -533,6 +553,7 @@ https://github.com/powerfullz/override-rules
     landingNodes,
     tagssNodes,
     tagssOrdered,
+    tagssBrowseOrdered,
     browseTagss,
     downloadMembers,
     defaultProxies,
@@ -734,18 +755,22 @@ https://github.com/powerfullz/override-rules
       // 4b. tagss浏览：browse=tagss 产品的浏览缺省自动组（fallback，纯 tagss）。
       //     放 fallback 而不是 url-test：浏览要的是「稳定」，不是每次探测都换节点；
       //     fallback 只在当前节点真挂时才往后掉。手选依旧走 tagss专线。
-      //     成员排除 TAGSS_EXCLUDED_NODES（Tor 段/德国/实验节点），与 AI/Google 同口径。
-      browseTagss && tagssOrdered.length > 0 ? {
+      //     成员用**独立浏览池**（HK01 → SG03/02/01 → 欧美后排），与 AI/Google 池分开：
+      //     浏览要低延迟，AI/Google 要账号安全，两者不能互相污染。
+      //     健康检查换成小型公开 HTTPS 端点（Apple 68B / 200）：Google generate_204
+      //     对香港出口并非总是稳定，Cloudflare 端点又可能撞验证页；该端点已实测
+      //     香港/新加坡/日本均 200，且能正确认可香港 01。
+      browseTagss && tagssBrowseOrdered.length > 0 ? {
         name: PROXY_GROUPS.TAGSS_BROWSE,
         icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
         type: "fallback",
-        url: "https://www.google.com/generate_204",
-        "expected-status": "204",
+        url: "https://www.apple.com/library/test/success.html",
+        "expected-status": "200",
         interval: 60,
         timeout: 5e3,
         "max-failed-times": 2,
         lazy: true,
-        proxies: tagssOrdered
+        proxies: tagssBrowseOrdered
       } : null,
       // 5. AI服务：默认使用列表末尾的 AI故障转移；手选候选也只列安全池里的具体节点，
       //    不再挂“美国节点”等地区组（组内会包含已知送中节点，成为绕过排除的路径）。
@@ -972,9 +997,10 @@ https://github.com/powerfullz/override-rules
         lazy: true
       }
     ];
-    return groups.filter(isNotNull);
+    const finalGroups = groups.filter(isNotNull);
+    return browseTagss ? orderGroupsByPurpose(finalGroups) : finalGroups;
   }
-  var TAGSS_EXCLUDED_SET, TAGSS_MAX_MEMBERS, DOWNLOAD_BULK_RANK;
+  var TAGSS_EXCLUDED_SET, TAGSS_MAX_MEMBERS, DOWNLOAD_BULK_RANK, PURPOSE_RANK, REGION_CLUSTER_RANK;
   var init_proxy_groups = __esm({
     "src/proxy_groups.ts"() {
       "use strict";
@@ -992,6 +1018,35 @@ https://github.com/powerfullz/override-rules
           "LXY-🇺🇸美国04|流媒体|0.1x"
         ].map((name, index) => [name, index])
       );
+      PURPOSE_RANK = {
+        [PROXY_GROUPS.SELECT]: 0,
+        [PROXY_GROUPS.TAGSS_BROWSE]: 1,
+        [PROXY_GROUPS.FALLBACK]: 2,
+        [PROXY_GROUPS.AUTO]: 3,
+        [PROXY_GROUPS.MANUAL]: 10,
+        [PROXY_GROUPS.LOW_COST]: 12,
+        [PROXY_GROUPS.BKUP]: 13,
+        [PROXY_GROUPS.FRONT_PROXY]: 14,
+        [PROXY_GROUPS.LANDING]: 15,
+        [PROXY_GROUPS.TAGSS_SELECT]: 16,
+        [PROXY_GROUPS.VIDEO]: 20,
+        [PROXY_GROUPS.DOWNLOAD]: 21,
+        [PROXY_GROUPS.AI_SERVICE]: 30,
+        [PROXY_GROUPS.GOOGLE]: 31,
+        [PROXY_GROUPS.AI_FALLBACK]: 32,
+        [PROXY_GROUPS.GOOGLE_FALLBACK]: 33,
+        [PROXY_GROUPS.TELEGRAM]: 40,
+        [PROXY_GROUPS.DISCORD]: 41,
+        [PROXY_GROUPS.MICROSOFT]: 42,
+        [PROXY_GROUPS.GITHUB]: 43,
+        [PROXY_GROUPS.BILIBILI]: 44,
+        [PROXY_GROUPS.XBOX]: 45,
+        [PROXY_GROUPS.STATIC_RESOURCES]: 46,
+        [PROXY_GROUPS.EHENTAI]: 47,
+        [PROXY_GROUPS.AD_BLOCK]: 48,
+        [PROXY_GROUPS.FINAL]: 49
+      };
+      REGION_CLUSTER_RANK = 11;
     }
   });
 
@@ -1530,7 +1585,8 @@ https://github.com/powerfullz/override-rules
         const lowCostNodes = parseLowCost(activeNodes);
         const countryNames = getActiveCountryNames(countryNodes, countryThreshold);
         const tagssOrdered = buildTagssPool(tagssNodes);
-        const tagssBrowseEnabled = browseTagss && tagssOrdered.length > 0;
+        const tagssBrowseOrdered = buildTagssBrowsePool(tagssNodes);
+        const tagssBrowseEnabled = browseTagss && tagssBrowseOrdered.length > 0;
         const downloadMembers = buildDownloadMembers(effectiveNodes);
         const {
           defaultProxies,
@@ -1559,6 +1615,7 @@ https://github.com/powerfullz/override-rules
           landingNodes,
           tagssNodes,
           tagssOrdered,
+          tagssBrowseOrdered,
           browseTagss: tagssBrowseEnabled,
           downloadMembers,
           defaultProxies,

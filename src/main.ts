@@ -21,7 +21,12 @@ https://github.com/powerfullz/override-rules
 
 import { CDN_URL, PROXY_GROUPS } from "./constants";
 import { buildFeatureFlags } from "./args";
-import { buildDownloadMembers, buildProxyGroups, buildTagssPool } from "./proxy_groups";
+import {
+    buildDownloadMembers,
+    buildProxyGroups,
+    buildTagssBrowsePool,
+    buildTagssPool,
+} from "./proxy_groups";
 import {
     getActiveCountryNames,
     parseBkupNodes,
@@ -93,7 +98,9 @@ function main(config: ClashConfig): ClashConfig {
     // 浏览缺省（browse=tagss）只对显式传参的产品生效；WSL/NAS/公开订阅默认保持原状。
     // tagss 池为空时自动退回原缺省（故障转移），不会把浏览打成 REJECT。
     const tagssOrdered = buildTagssPool(tagssNodes);
-    const tagssBrowseEnabled = browseTagss && tagssOrdered.length > 0;
+    // 浏览池与 AI/Google 池相互独立：浏览用 HK01 优先，AI/Google 仍按账号安全实测序。
+    const tagssBrowseOrdered = buildTagssBrowsePool(tagssNodes);
+    const tagssBrowseEnabled = browseTagss && tagssBrowseOrdered.length > 0;
     const downloadMembers = buildDownloadMembers(effectiveNodes);
 
     const {
@@ -124,6 +131,7 @@ function main(config: ClashConfig): ClashConfig {
         landingNodes,
         tagssNodes,
         tagssOrdered,
+        tagssBrowseOrdered,
         browseTagss: tagssBrowseEnabled,
         downloadMembers,
         defaultProxies,

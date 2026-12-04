@@ -221,6 +221,8 @@ export interface BuildProxyGroupsInput {
     tagssNodes: ProxyNode[];
     /** tagss 专线池（按实测名次排序，已排除排除节点）。 */
     tagssOrdered: string[];
+    /** tagss 浏览池（独立顺序：HK01 → SG03/02/01 → 欧美后排，已排除排除节点）。 */
+    tagssBrowseOrdered: string[];
     /** 是否生成 `tagss浏览` 组（browse=tagss 且池非空）。 */
     browseTagss: boolean;
     /** `下载专用` 组成员（纯 LXY；空则不生成该组）。 */

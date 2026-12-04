@@ -8,10 +8,15 @@ const vm = require("node:vm");
 const LXY_SG = "LXY-🇸🇬新加坡专线01|BGP|流媒体";
 const LXY_LOW = "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x";
 const LXY_DEAD = "LXY-🇺🇸美国高速01|CTCU|0.1x"; // 已登记不可达
-const TAG_SG = "TAG-🇸🇬 新加坡 03丨1x SG";
-const TAG_US = "TAG-🇺🇸 美国-洛杉矶 04丨1x US";
+const TAG_HK01 = "TAG-🇭🇰 香港 01丨1x HK"; // 独立浏览池实测首选（Wikipedia 339ms 13/13）
+const TAG_SG = "TAG-🇸🇬 新加坡 03丨1x SG"; // 浏览池第二梯队，按实测原序
+const TAG_SG02 = "TAG-🇸🇬 新加坡 02丨1x SG";
+const TAG_SG01 = "TAG-🇸🇬 新加坡 01丨1x SG";
+const TAG_US = "TAG-🇺🇸 美国-洛杉矶 04丨1x US"; // 欧美后排
 const TAG_TOR = "TAG-🇯🇵 日本 02丨1x JP";
 const TAG_DE = "TAG-🇩🇪 德国丨1x DE";
+// 浏览组独立健康探针：小型公开 HTTPS 端点（68B / 200），非 Google / 非 Cloudflare 挑战目标。
+const BROWSE_PROBE = "https://www.apple.com/library/test/success.html";
 
 const mk = (name) => ({ name, type: "ss", server: "203.0.113.10", port: 443 });
 
@@ -71,7 +76,10 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         mk(LXY_SG),
         mk(LXY_LOW),
         mk(LXY_DEAD),
+        mk(TAG_HK01),
         mk(TAG_SG),
+        mk(TAG_SG02),
+        mk(TAG_SG01),
         mk(TAG_US),
         mk(TAG_TOR),
         mk(TAG_DE),
@@ -131,6 +139,37 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         assert.ok(!(g.proxies || []).includes("下载专用"), `${file}: ${name} 引用了下载专用`);
     }
     assertRuleTargetsExist(base);
+    // 默认（非 opt-in）产物组序不得漂移：仍是旧顺序，浏览组不出现、不重排。
+    assert.deepEqual(
+        [...base["proxy-groups"].map((g) => g.name)],
+        [
+            "选择代理",
+            "手动选择",
+            "自动选择",
+            "故障转移",
+            "AI服务",
+            "Telegram",
+            "Discord",
+            "静态资源",
+            "谷歌服务",
+            "微软服务",
+            "哔哩哔哩",
+            "Xbox",
+            "Github",
+            "Video",
+            "下载专用",
+            "低倍率节点",
+            "tagss专线",
+            "E-Hentai",
+            "广告拦截",
+            "Final",
+            "AI故障转移",
+            "Google故障转移",
+            "LXY待复测",
+            "GLOBAL",
+        ],
+        `${file}: 默认产物组序漂移`
+    );
 
     // ── browse=tagss（手机 / Windows 产物）：浏览缺省 = tagss浏览 ────────────────
     const browse = render(file, nodes, { browse: "tagss", process: "true" });
@@ -144,11 +183,36 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         tagssBrowse.proxies.every((n) => n.startsWith("TAG-")),
         `${file}: tagss浏览 混入非 tagss`
     );
-    assert.equal(tagssBrowse.proxies[0], TAG_SG, `${file}: tagss浏览 首位不是实测首选`);
+    // 独立浏览池：HK01 首位 → SG03/02/01 原序 → 欧美后排；日本/德国仍排除。
+    assert.equal(tagssBrowse.proxies[0], TAG_HK01, `${file}: tagss浏览 首位不是香港 01`);
+    assert.deepEqual(
+        [...tagssBrowse.proxies.slice(0, 4)],
+        [TAG_HK01, TAG_SG, TAG_SG02, TAG_SG01],
+        `${file}: tagss浏览 前四名不是 HK01→SG03/02/01`
+    );
+    assert.ok(
+        tagssBrowse.proxies.indexOf(TAG_US) > tagssBrowse.proxies.indexOf(TAG_SG01),
+        `${file}: 欧美节点没有排在亚洲实测节点之后`
+    );
     assert.ok(
         !tagssBrowse.proxies.includes(TAG_TOR) && !tagssBrowse.proxies.includes(TAG_DE),
         `${file}: tagss浏览 含排除节点`
     );
+    // 浏览组探针必须是小型公开 HTTPS 端点，且不能是 Google / Cloudflare 挑战目标。
+    assert.equal(tagssBrowse.url, BROWSE_PROBE, `${file}: tagss浏览 健康探针不是约定端点`);
+    assert.equal(tagssBrowse["expected-status"], "200", `${file}: tagss浏览 探针期望状态不是 200`);
+    assert.ok(
+        !/google|cloudflare/i.test(tagssBrowse.url),
+        `${file}: tagss浏览 探针不应指向 Google/Cloudflare`
+    );
+    // AI/Google/Discord 完全不受浏览池 HK01 影响：仍以实测首选 SG03 / LXY 开头。
+    assert.equal(group(browse, "AI故障转移").proxies[0], TAG_SG, `${file}: AI 池被浏览池污染`);
+    assert.equal(
+        group(browse, "Google故障转移").proxies[0],
+        TAG_SG,
+        `${file}: Google 池被浏览池污染`
+    );
+    assert.notEqual(group(browse, "Discord").proxies[0], TAG_HK01, `${file}: Discord 被移入 HK01`);
     assertNoSpecialRules(browse, `${file}: browse=tagss`);
     // cdk / 挑战域名按普通网页走：MATCH → Final → 选择代理 → tagss浏览
     assert.equal(browse.rules[browse.rules.length - 1], "MATCH,Final", `${file}: MATCH 不在末位`);
@@ -175,6 +239,79 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     assert.ok(browse.rules.includes("GEOIP,cn,DIRECT"), `${file}: 国内直连兜底丢了`);
     assertRuleTargetsExist(browse);
 
+    // ── 客户端功能排序（仅 browse=tagss）：日常 → 地区/手选 → 下载/影音 → AI/Google → 通讯/其它 ──
+    const idx = (name) => browse["proxy-groups"].findIndex((g) => g.name === name);
+    assert.equal(browse["proxy-groups"][0].name, "选择代理", `${file}: browse 首组不是选择代理`);
+    assert.deepEqual(
+        [...browse["proxy-groups"].slice(0, 4).map((g) => g.name)],
+        ["选择代理", "tagss浏览", "故障转移", "自动选择"],
+        `${file}: 日常组没有聚在顶部`
+    );
+    // 地区/手选 在影音下载之前
+    assert.ok(idx("手动选择") < idx("Video"), `${file}: 手动选择 没在 Video 之前`);
+    assert.ok(idx("低倍率节点") < idx("Video"), `${file}: 低倍率节点 没在 Video 之前`);
+    assert.ok(idx("tagss专线") < idx("Video"), `${file}: tagss专线 没在 Video 之前`);
+    // 下载/影音 在 AI/Google 之前
+    assert.ok(idx("Video") < idx("AI服务"), `${file}: Video 没在 AI 之前`);
+    assert.ok(idx("下载专用") < idx("AI服务"), `${file}: 下载专用 没在 AI 之前`);
+    // AI/Google 在通讯之前
+    assert.ok(idx("AI故障转移") < idx("Telegram"), `${file}: AI故障转移 没在 Telegram 之前`);
+    assert.ok(
+        idx("Google故障转移") < idx("Telegram"),
+        `${file}: Google故障转移 没在 Telegram 之前`
+    );
+    // 通讯与其它用途相邻
+    assert.ok(idx("Telegram") < idx("Discord"), `${file}: Telegram 没在 Discord 之前`);
+    assert.ok(idx("Discord") < idx("微软服务"), `${file}: Discord 与其它用途不相邻`);
+    // 不造分隔代理组：所有组名必须是已知组或地区组
+    const knownGroups = new Set([
+        "选择代理",
+        "手动选择",
+        "自动选择",
+        "故障转移",
+        "tagss浏览",
+        "tagss专线",
+        "AI服务",
+        "AI故障转移",
+        "谷歌服务",
+        "Google故障转移",
+        "Telegram",
+        "Discord",
+        "前置代理",
+        "落地节点",
+        "静态资源",
+        "微软服务",
+        "哔哩哔哩",
+        "Xbox",
+        "Github",
+        "Video",
+        "下载专用",
+        "低倍率节点",
+        "bkup",
+        "E-Hentai",
+        "广告拦截",
+        "Final",
+        "LXY待复测",
+        "GLOBAL",
+    ]);
+    for (const g of browse["proxy-groups"]) {
+        assert.ok(
+            knownGroups.has(g.name) || g.name.endsWith("节点"),
+            `${file}: 出现未知/分隔代理组 ${g.name}`
+        );
+    }
+    // GLOBAL 是自定义列表，部分客户端可能按它排序；其子序必须与 YAML 组序一致，且保留首选 选择代理。
+    const nonGlobalNames = browse["proxy-groups"]
+        .filter((g) => g.name !== "GLOBAL")
+        .map((g) => g.name);
+    assert.deepEqual(
+        [...group(browse, "GLOBAL").proxies],
+        [...nonGlobalNames],
+        `${file}: GLOBAL 子序列与 YAML 组序不一致`
+    );
+    assert.equal(group(browse, "GLOBAL").proxies[0], "选择代理", `${file}: GLOBAL 首选被改`);
+    assert.equal(group(browse, "GLOBAL").proxies[1], "tagss浏览", `${file}: GLOBAL 中浏览组不可见`);
+
     // ── browse=tagss 但订阅里没有 tagss → 退回原缺省，不留悬空引用 ───────────────
     const noTag = render(file, [mk(LXY_SG), mk(LXY_LOW)], { browse: "tagss" });
     assert.equal(
@@ -188,6 +325,13 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     );
     assertNoSpecialRules(noTag, `${file}: 无 tagss`);
     assert.ok(group(noTag, "下载专用").proxies.length > 0, `${file}: 无 tagss 时下载专用丢了`);
+    // 无 tagss 时属于退化场景：不得重排，保持同节点集的默认组序。
+    const noTagDefault = render(file, [mk(LXY_SG), mk(LXY_LOW)]);
+    assert.deepEqual(
+        [...noTag["proxy-groups"].map((g) => g.name)],
+        [...noTagDefault["proxy-groups"].map((g) => g.name)],
+        `${file}: 无 tagss 的 browse=tagss 产物被重排`
+    );
     assertRuleTargetsExist(noTag);
 
     // ── 订阅里只有 tagss（无 LXY）→ 不生成下载组/规则，也不引用缺失组 ─────────────
