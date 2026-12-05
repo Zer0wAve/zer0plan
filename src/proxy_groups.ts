@@ -155,7 +155,6 @@ const PURPOSE_RANK: Record<string, number> = {
     [PROXY_GROUPS.AI_FALLBACK]: 32,
     [PROXY_GROUPS.GOOGLE_FALLBACK]: 33,
     [PROXY_GROUPS.TELEGRAM]: 40,
-    [PROXY_GROUPS.DISCORD]: 41,
     [PROXY_GROUPS.MICROSOFT]: 42,
     [PROXY_GROUPS.GITHUB]: 43,
     [PROXY_GROUPS.BILIBILI]: 44,
@@ -285,9 +284,6 @@ export function buildProxyGroups({
         "LXY-🇯🇵日本高速01|BGP|CUCM",
     ];
 
-    // 主池节点：兼容旧花云（花云-）与新主用良心云（LXY-）
-    const isMainPoolNode = (node: ProxyNode) =>
-        Boolean(node.name?.startsWith("花云-") || node.name?.startsWith("LXY-"));
     const isExperimental = (node: ProxyNode) => Boolean(node.name?.includes("实验性"));
     const isAdvanced = (node: ProxyNode) => Boolean(node.name?.includes("高级"));
 
@@ -346,76 +342,6 @@ export function buildProxyGroups({
     const telegramProxies = telegramOrdered.length
         ? telegramOrdered.slice(0, TELEGRAM_MAX_MEMBERS)
         : [REJECT_TARGET];
-
-    // ── Discord 组（2026-12-02 新增）────────────────────────────────────────
-    // 症状：Hermes 网关 Discord「时好时坏」——REST 发消息偶发 Connection timeout、
-    // Gateway WebSocket 反复 socket_closed 强制重连。
-    // 实测根因不在 Hermes 也不在节点总量：discord 流量原来落在 `选择代理`，默认成员是
-    // `故障转移`，后者与各地区组全部用 cp.cloudflare.com 做健康检查（故障转移 interval 15s、
-    // max-failed-times 1）。于是每一轮探测都在拿「到 Cloudflare 的延迟」裁决 Discord 的出口，
-    // 且每 15s 就可能整体换节点 → WS 长连接被掐断、REST 偶发超时。
-    // 逐节点实测（2026-12-02 22:40-22:55，探针 https://discord.com/api/v10/gateway，
-    // 每节点 6 轮）也证实两套排序不同：到 Cloudflare 垫底的英国/美国流媒体节点到 Discord
-    // 是 6/6 全通且延迟最低（~0.48–0.9s），而 故障转移 实际在用的新加坡专线只有 2/6–5/6。
-    // 结构照抄 Telegram 组：fallback + 具体节点（不嵌组、不嵌 select），
-    // 健康检查打 Discord 自己的端点，节点只在真挂时才换 → 长连接稳定。
-    const DISCORD_PROBE_URL = "https://discord.com/api/v10/gateway";
-    // 顺序 = 体验（fallback 只取第一个健康节点）。按 6 轮实测成功率优先、再比中位延迟。
-    // 刷新：python3 ~/.hermes/scripts/discord_rank_members.py --rounds 6
-    const DISCORD_MEASURED_ORDER = [
-        "LXY-🇬🇧英国伦敦02|流媒体|0.1x", // 6/6  477ms
-        "LXY-🇬🇧英国伦敦01|流媒体|0.1x", // 6/6  501ms
-        "LXY-🇺🇸美国03|流媒体|0.1x", // 6/6  765ms
-        "LXY-🇺🇸美国04|流媒体|0.1x", // 6/6  861ms
-        "LXY-🇬🇧英国伦敦02|CTCU|0.1x", // 6/6  895ms
-        "LXY-🇺🇸美国01|流媒体|0.1x", // 6/6  919ms
-        "LXY-🇺🇸美国02|流媒体|0.1x", // 6/6 1152ms
-        "LXY-🇺🇸美国05|流媒体|0.1x", // 6/6 1285ms
-        "LXY-🇯🇵日本高速07|BGP|CTCU", // 6/6 1927ms
-        "LXY-🇯🇵日本高速06|BGP|CTCU", // 6/6 2144ms
-        "LXY-🇯🇵日本高速01|CTCU|0.5x", // 6/6 2171ms
-        "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x", // 6/6 2345ms
-        "LXY-🇯🇵日本高速02|CTCU|0.5x", // 6/6 2469ms
-        "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x", // 6/6 2937ms
-        "LXY-🇸🇬新加坡专线01|BGP|流媒体", // 5/6 1660ms
-        "LXY-🇯🇵日本专线01|BGP|流媒体", // 5/6 1709ms
-        "LXY-🇸🇬新加坡专线03|BGP|流媒体", // 5/6 3160ms
-        "LXY-🇸🇬新加坡专线02|BGP|流媒体", // 4/6 3124ms
-        "LXY-🇯🇵日本专线04|BGP|流媒体", // 3/6 2789ms
-    ];
-
-    // 成员上限 20：探测预算 = 成员数 × interval，20 × 60s ≈ 20 次/分钟（与 Telegram 同量级）。
-    // 其中末尾 3 席预留给 tagss（LXY 常规出口全挂时的逃生口），其余给 LXY 实测名次。
-    const DISCORD_MAX_MEMBERS = 20;
-    const DISCORD_TAGSS_RESERVED = 3;
-    // 候选国家与 Telegram 不同：实测到 Discord 最好的是英国/美国流媒体节点，
-    // 不能直接复用 telegramPreferredCountries（那份名单没有英国，会把第一名筛掉）。
-    const discordCountries = ["英国", "美国", "新加坡", "日本", "香港", "台湾"];
-    const discordLxyCandidates = [
-        ...discordCountries.flatMap((country) =>
-            (countryNodes[country] || [])
-                .filter((node) => isMainPoolNode(node) && !isExperimental(node))
-                .map((node) => node.name)
-                .filter(isNotNull)
-        ),
-        ...bkupNodes.map((node) => node.name).filter(isNotNull),
-    ].filter((name, idx, arr) => arr.indexOf(name) === idx);
-
-    const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
-    const discordOrderedLxy = [...discordLxyCandidates].sort((a, b) => {
-        if (lxyRank(a) !== lxyRank(b)) return lxyRank(a) - lxyRank(b);
-        const ia = discordRank.get(a) ?? Number.MAX_SAFE_INTEGER;
-        const ib = discordRank.get(b) ?? Number.MAX_SAFE_INTEGER;
-        return ia - ib;
-    });
-    // tagss 专线放队尾：Discord 优先用 LXY 常规出口（不消耗 250G 专线流量），
-    // 只有前面全挂时才落到 tagss（用户 2026-12-03 要求 tagss 也可进 Discord）。
-    const discordLxySlots = Math.max(0, DISCORD_MAX_MEMBERS - DISCORD_TAGSS_RESERVED);
-    const discordProxies = [
-        ...discordOrderedLxy.slice(0, discordLxySlots),
-        ...tagssOrdered.slice(0, DISCORD_TAGSS_RESERVED),
-    ];
-    const discordFinal = discordProxies.length ? discordProxies : [PROXY_GROUPS.FALLBACK];
 
     const regularNames = nonLandingNodes
         .filter((node) => !/bkup/i.test(node.name || ""))
@@ -537,23 +463,6 @@ export function buildProxyGroups({
             "max-failed-times": 2,
             lazy: false,
             proxies: telegramProxies,
-        },
-        // 6b. Discord：与 Telegram 同构的 fallback（具体节点、探针打 Discord 自己的端点）。
-        //     只在这一组里，避免 discord 流量跟着 选择代理→故障转移 的 cp.cloudflare.com
-        //     竞速结果漂移（那是「到 Cloudflare 快」而不是「到 Discord 好」，且 15s 一换会
-        //     打断 Gateway WS 长连接）。期望状态 200：/api/v10/gateway 匿名 GET 稳定返回
-        //     200 + {"url":...}；401 表示被墙/被中间盒拦，不应算健康。
-        {
-            name: PROXY_GROUPS.DISCORD,
-            icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Discord.png`,
-            type: "fallback",
-            url: DISCORD_PROBE_URL,
-            "expected-status": "200",
-            interval: 60,
-            timeout: 5000,
-            "max-failed-times": 2,
-            lazy: false,
-            proxies: discordFinal,
         },
         // 7. 前置代理 (conditional)
         landing

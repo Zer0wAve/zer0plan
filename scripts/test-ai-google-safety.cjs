@@ -82,14 +82,20 @@ for (const file of files) {
     for (const entry of ["AI服务", "谷歌服务"]) {
         const leaves = reachableLeaves(config, entry);
         for (const lxy of [BAD_LXY, SAFE_LXY_US, SAFE_LXY_SG]) {
-            assert.ok(!leaves.has(lxy), `${file}: ${entry} 仍可达 LXY 节点 ${lxy}（方案 A 要求纯 tagss）`);
+            assert.ok(
+                !leaves.has(lxy),
+                `${file}: ${entry} 仍可达 LXY 节点 ${lxy}（方案 A 要求纯 tagss）`
+            );
         }
         for (const bad of [TAG_JP_TOR, TAG_DE]) {
             assert.ok(!leaves.has(bad), `${file}: ${entry} 可达实测排除的 tagss 节点 ${bad}`);
         }
         assert.ok(!leaves.has("DIRECT"), `${file}: ${entry} 可达 DIRECT`);
         assert.ok(leaves.has(TAG_SG) && leaves.has(TAG_US), `${file}: ${entry} 缺少 tagss 候选`);
-        assert.ok(!leaves.has("美国节点") && !leaves.has("新加坡节点"), `${file}: ${entry} 嵌套了地区组`);
+        assert.ok(
+            !leaves.has("美国节点") && !leaves.has("新加坡节点"),
+            `${file}: ${entry} 嵌套了地区组`
+        );
     }
 
     // 手选候选只列 tagss 具体节点，不引用任何组（除 AI故障转移）
@@ -100,13 +106,23 @@ for (const file of files) {
         if (groupNames.has(member)) {
             assert.equal(member, "AI故障转移", `${file}: AI服务 手选候选引用了组 ${member}`);
         } else {
-            assert.ok(member.startsWith("TAG-"), `${file}: AI服务 手选候选含非 tagss 节点 ${member}`);
+            assert.ok(
+                member.startsWith("TAG-"),
+                `${file}: AI服务 手选候选含非 tagss 节点 ${member}`
+            );
         }
     }
-    assert.equal(group(config, "谷歌服务").proxies[0], "Google故障转移", `${file}: 谷歌服务 默认入口变了`);
+    assert.equal(
+        group(config, "谷歌服务").proxies[0],
+        "Google故障转移",
+        `${file}: 谷歌服务 默认入口变了`
+    );
     for (const member of group(config, "谷歌服务").proxies) {
         if (!groupNames.has(member)) {
-            assert.ok(member.startsWith("TAG-"), `${file}: 谷歌服务 手选候选含非 tagss 节点 ${member}`);
+            assert.ok(
+                member.startsWith("TAG-"),
+                `${file}: 谷歌服务 手选候选含非 tagss 节点 ${member}`
+            );
         }
     }
 
@@ -115,23 +131,49 @@ for (const file of files) {
     assert.equal(aifb[0], TAG_SG, `${file}: AI故障转移 首位不是实测首选`);
     assert.equal(aifb[1], TAG_US, `${file}: AI故障转移 第二位不是美国首选`);
     assert.ok(!aifb.includes(TAG_JP_TOR) && !aifb.includes(TAG_DE), `${file}: 故障转移含排除节点`);
-    assert.deepEqual([...group(config, "Google故障转移").proxies], [...aifb], `${file}: Google/AI 池不一致`);
-    assert.ok(!aifb.includes(TAG_NICHE) || aifb.indexOf(TAG_NICHE) > aifb.indexOf(TAG_US), `${file}: 未测节点不应排在已测节点前`);
+    assert.deepEqual(
+        [...group(config, "Google故障转移").proxies],
+        [...aifb],
+        `${file}: Google/AI 池不一致`
+    );
+    assert.ok(
+        !aifb.includes(TAG_NICHE) || aifb.indexOf(TAG_NICHE) > aifb.indexOf(TAG_US),
+        `${file}: 未测节点不应排在已测节点前`
+    );
 
     // ── 普通用途保留：LXY 仍在 proxies 与普通组；tagss 不进任何普通自动组 ──────────
     for (const n of [BAD_LXY, SAFE_LXY_US, TAG_SG, TAG_NICHE, TAG_JP_TOR]) {
-        assert.ok(config.proxies.some((p) => p.name === n), `${file}: 节点 ${n} 被删了`);
+        assert.ok(
+            config.proxies.some((p) => p.name === n),
+            `${file}: 节点 ${n} 被删了`
+        );
     }
     for (const entry of ["选择代理", "手动选择", "故障转移", "GLOBAL"]) {
-        assert.ok(reachableLeaves(config, entry).has(BAD_LXY), `${file}: ${entry} 不再可达 LXY 节点`);
+        assert.ok(
+            reachableLeaves(config, entry).has(BAD_LXY),
+            `${file}: ${entry} 不再可达 LXY 节点`
+        );
     }
     // 地区组 / 故障转移 / 自动选择 / Telegram / Video 不得混入 tagss
-    const tagssLeakCheck = ["香港节点", "新加坡节点", "美国节点", "故障转移", "自动选择", "Telegram", "Video", "低倍率节点", "bkup"];
+    const tagssLeakCheck = [
+        "香港节点",
+        "新加坡节点",
+        "美国节点",
+        "故障转移",
+        "自动选择",
+        "Telegram",
+        "Video",
+        "低倍率节点",
+        "bkup",
+    ];
     for (const g of tagssLeakCheck) {
         const grp = config["proxy-groups"].find((x) => x.name === g);
         if (!grp) continue;
         for (const member of grp.proxies || []) {
-            assert.ok(!String(member).startsWith("TAG-"), `${file}: ${g} 混入了 tagss 节点 ${member}`);
+            assert.ok(
+                !String(member).startsWith("TAG-"),
+                `${file}: ${g} 混入了 tagss 节点 ${member}`
+            );
         }
     }
     // tagss专线 手选组：列全部 tagss（含小众地区与排除节点），select 类型，无健康检查
@@ -141,44 +183,56 @@ for (const file of files) {
     for (const n of [TAG_SG, TAG_US, TAG_NICHE, TAG_HK, TAG_JP_TOR, TAG_DE]) {
         assert.ok(tagssSel.proxies.includes(n), `${file}: tagss专线 缺少 ${n}`);
     }
-    assert.ok(!tagssSel.proxies.some((n) => !n.startsWith("TAG-")), `${file}: tagss专线 混入非 tagss`);
+    assert.ok(
+        !tagssSel.proxies.some((n) => !n.startsWith("TAG-")),
+        `${file}: tagss专线 混入非 tagss`
+    );
     // 排除节点排在队尾（实测名次优先）
     assert.ok(
         tagssSel.proxies.indexOf(TAG_SG) < tagssSel.proxies.indexOf(TAG_JP_TOR),
         `${file}: tagss专线 排除节点应排在已测节点之后`
     );
     // 选择代理 挂了 tagss专线 入口
-    assert.ok(group(config, "选择代理").proxies.includes("tagss专线"), `${file}: 选择代理 缺少 tagss专线 入口`);
-
-    // Discord：LXY 在前，tagss 在队尾
-    const discord = group(config, "Discord").proxies;
-    assert.ok(discord.some((n) => n.startsWith("LXY-")), `${file}: Discord 缺少 LXY 节点`);
-    assert.ok(discord.includes(TAG_SG), `${file}: Discord 缺少 tagss 节点`);
-    const firstTagIdx = discord.findIndex((n) => n.startsWith("TAG-"));
-    const lastLxyIdx = discord.map((n) => n.startsWith("LXY-")).lastIndexOf(true);
-    if (lastLxyIdx >= 0) {
-        assert.ok(firstTagIdx > lastLxyIdx, `${file}: Discord 的 tagss 应排在 LXY 之后`);
-    }
-    assert.ok(!discord.includes(TAG_JP_TOR) && !discord.includes(TAG_DE), `${file}: Discord 含 tagss 排除节点`);
+    assert.ok(
+        group(config, "选择代理").proxies.includes("tagss专线"),
+        `${file}: 选择代理 缺少 tagss专线 入口`
+    );
 
     // ── 场景 2：无 tagss → fail closed ─────────────────────────────────────────
     const noTagss = render(file, [mk(BAD_LXY), mk(SAFE_LXY_US), mk("LXY-🇭🇰香港高速01|BGP|CMCU")]);
-    assert.deepEqual([...group(noTagss, "AI故障转移").proxies], ["REJECT"], `${file}: 无 tagss 未 fail closed`);
+    assert.deepEqual(
+        [...group(noTagss, "AI故障转移").proxies],
+        ["REJECT"],
+        `${file}: 无 tagss 未 fail closed`
+    );
     assert.deepEqual([...group(noTagss, "AI服务").proxies], ["AI故障转移", "REJECT"]);
     assert.deepEqual([...group(noTagss, "谷歌服务").proxies], ["REJECT"]);
     assert.deepEqual([...group(noTagss, "Google故障转移").proxies], ["REJECT"]);
     for (const entry of ["AI服务", "谷歌服务"]) {
         const leaves = reachableLeaves(noTagss, entry);
-        assert.ok(!leaves.has("DIRECT") && !leaves.has(BAD_LXY) && !leaves.has(SAFE_LXY_US), `${file}: ${entry} 无 tagss 时回落了`);
+        assert.ok(
+            !leaves.has("DIRECT") && !leaves.has(BAD_LXY) && !leaves.has(SAFE_LXY_US),
+            `${file}: ${entry} 无 tagss 时回落了`
+        );
         assert.ok(!leaves.has("美国节点"), `${file}: ${entry} 无 tagss 时回落通用地区组`);
     }
     // 无 tagss 时不生成 tagss专线 组，也不在选择代理 里引用
-    assert.ok(!noTagss["proxy-groups"].some((g) => g.name === "tagss专线"), `${file}: 无 tagss 却生成了 tagss专线`);
-    assert.ok(!group(noTagss, "选择代理").proxies.includes("tagss专线"), `${file}: 无 tagss 却在选择代理引用了 tagss专线`);
+    assert.ok(
+        !noTagss["proxy-groups"].some((g) => g.name === "tagss专线"),
+        `${file}: 无 tagss 却生成了 tagss专线`
+    );
+    assert.ok(
+        !group(noTagss, "选择代理").proxies.includes("tagss专线"),
+        `${file}: 无 tagss 却在选择代理引用了 tagss专线`
+    );
 
     // ── 场景 3：只有排除节点（无可用 tagss）→ 仍 fail closed ──────────────────────
     const onlyBadTag = render(file, [mk(TAG_JP_TOR), mk(TAG_DE)]);
-    assert.deepEqual([...group(onlyBadTag, "AI故障转移").proxies], ["REJECT"], `${file}: 只有排除节点时未 fail closed`);
+    assert.deepEqual(
+        [...group(onlyBadTag, "AI故障转移").proxies],
+        ["REJECT"],
+        `${file}: 只有排除节点时未 fail closed`
+    );
 }
 
 // 规则不变：AI/Google 域名仍前置于通用静态规则
@@ -198,6 +252,5 @@ for (const file of files) {
 
 console.log(
     "PASS: 方案 A —— AI/Google 纯 tagss（LXY 不可达、无回落）、实测名次排序、排除节点不进池、" +
-        "无 tagss fail closed；tagss 不泄漏到地区组/故障转移/Telegram；tagss专线 手选组含全部地区；" +
-        "Discord = LXY 在前 + tagss 队尾"
+        "无 tagss fail closed；tagss 不泄漏到地区组/故障转移/Telegram；tagss专线 手选组含全部地区"
 );

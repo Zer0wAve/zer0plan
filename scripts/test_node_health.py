@@ -1,5 +1,5 @@
 import unittest
-from node_health import evidence, projection, candidates, MIN_GAP
+from node_health import evidence, projection, candidates, select_control_node, MIN_GAP
 
 
 class PolicyTests(unittest.TestCase):
@@ -7,6 +7,12 @@ class PolicyTests(unittest.TestCase):
         names = [{"name": n} for n in ("TAG-example", "LXY-b", "LXY-a", "其他")]
         names.append({"name": "LXY-chain", "dialer-proxy": "TAG-example"})
         self.assertEqual(list(candidates(names)), ["LXY-a", "LXY-b"])
+
+    def test_control_uses_first_concrete_lxy_node_without_discord_group(self):
+        nodes = candidates([{'name': 'LXY-b'}, {'name': 'LXY-a'}, {'name': 'TAG-hk'}])
+        groups = [{'name': '故障转移', 'proxies': ['TAG-hk', '香港节点', 'LXY-b', 'LXY-a']}]
+        self.assertEqual(select_control_node(groups, nodes), 'LXY-b')
+        self.assertIsNone(select_control_node([], nodes))
 
     def test_quarantine_and_recovery_need_two_separate_visits(self):
         row = evidence({}, "first", [False, False], 100)

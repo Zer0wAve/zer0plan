@@ -149,7 +149,6 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
             "故障转移",
             "AI服务",
             "Telegram",
-            "Discord",
             "静态资源",
             "谷歌服务",
             "微软服务",
@@ -205,14 +204,14 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         !/google|cloudflare/i.test(tagssBrowse.url),
         `${file}: tagss浏览 探针不应指向 Google/Cloudflare`
     );
-    // AI/Google/Discord 完全不受浏览池 HK01 影响：仍以实测首选 SG03 / LXY 开头。
+    // AI/Google 不受浏览池 HK01 影响：仍以实测首选 SG03 开头。
     assert.equal(group(browse, "AI故障转移").proxies[0], TAG_SG, `${file}: AI 池被浏览池污染`);
     assert.equal(
         group(browse, "Google故障转移").proxies[0],
         TAG_SG,
         `${file}: Google 池被浏览池污染`
     );
-    assert.notEqual(group(browse, "Discord").proxies[0], TAG_HK01, `${file}: Discord 被移入 HK01`);
+    assert.ok(browse.rules.includes("GEOSITE,discord,选择代理"), `${file}: Discord 没跟随浏览出口`);
     assertNoSpecialRules(browse, `${file}: browse=tagss`);
     // cdk / 挑战域名按普通网页走：MATCH → Final → 选择代理 → tagss浏览
     assert.equal(browse.rules[browse.rules.length - 1], "MATCH,Final", `${file}: MATCH 不在末位`);
@@ -224,16 +223,12 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     assert.equal(group(browse, "Final").type, "select", `${file}: Final 不是 select`);
     assert.equal(group(browse, "Final").proxies[0], "选择代理", `${file}: Final 首选不是选择代理`);
     assert.equal(select.proxies[0], "tagss浏览", `${file}: 浏览缺省链没有落在 tagss浏览`);
-    // AI/Google/Discord 不受影响：AI/Google 仍纯 tagss，Discord 仍 LXY 在前
+    // AI/Google 脱离浏览策略，仍走独立池。
     assert.equal(group(browse, "AI服务").proxies[0], "AI故障转移", `${file}: AI服务 入口变了`);
     assert.equal(
         group(browse, "谷歌服务").proxies[0],
         "Google故障转移",
         `${file}: 谷歌服务 入口变了`
-    );
-    assert.ok(
-        group(browse, "Discord").proxies[0].startsWith("LXY-"),
-        `${file}: Discord 首选不是 LXY`
     );
     // GEOIP,cn 直连仍在
     assert.ok(browse.rules.includes("GEOIP,cn,DIRECT"), `${file}: 国内直连兜底丢了`);
@@ -261,8 +256,7 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         `${file}: Google故障转移 没在 Telegram 之前`
     );
     // 通讯与其它用途相邻
-    assert.ok(idx("Telegram") < idx("Discord"), `${file}: Telegram 没在 Discord 之前`);
-    assert.ok(idx("Discord") < idx("微软服务"), `${file}: Discord 与其它用途不相邻`);
+    assert.ok(idx("Telegram") < idx("微软服务"), `${file}: Telegram 没在微软服务之前`);
     // 不造分隔代理组：所有组名必须是已知组或地区组
     const knownGroups = new Set([
         "选择代理",
@@ -276,7 +270,6 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         "谷歌服务",
         "Google故障转移",
         "Telegram",
-        "Discord",
         "前置代理",
         "落地节点",
         "静态资源",

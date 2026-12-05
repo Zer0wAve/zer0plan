@@ -109,10 +109,6 @@ export const PROXY_GROUPS = {
     AI_SERVICE: "AI服务",
     AI_FALLBACK: "AI故障转移",
     TELEGRAM: "Telegram",
-    // Discord 单独成组：它不能跟着 选择代理→故障转移 走。故障转移与地区组全部用
-    // cp.cloudflare.com 做健康检查（interval 15s），选出来的是「到 Cloudflare 快」的节点，
-    // 与「到 Discord 好」不是一回事；而且每 15s 就可能换节点，把 Gateway WS 长连接掐断。
-    DISCORD: "Discord",
     FRONT_PROXY: "前置代理",
     LANDING: "落地节点",
     STATIC_RESOURCES: "静态资源",

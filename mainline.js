@@ -153,10 +153,6 @@ https://github.com/powerfullz/override-rules
         AI_SERVICE: "AI服务",
         AI_FALLBACK: "AI故障转移",
         TELEGRAM: "Telegram",
-        // Discord 单独成组：它不能跟着 选择代理→故障转移 走。故障转移与地区组全部用
-        // cp.cloudflare.com 做健康检查（interval 15s），选出来的是「到 Cloudflare 快」的节点，
-        // 与「到 Discord 好」不是一回事；而且每 15s 就可能换节点，把 Gateway WS 长连接掐断。
-        DISCORD: "Discord",
         FRONT_PROXY: "前置代理",
         LANDING: "落地节点",
         STATIC_RESOURCES: "静态资源",
@@ -606,7 +602,6 @@ https://github.com/powerfullz/override-rules
       "LXY-🇯🇵日本高速02|BGP|CUCM",
       "LXY-🇯🇵日本高速01|BGP|CUCM"
     ];
-    const isMainPoolNode = (node) => Boolean(node.name?.startsWith("花云-") || node.name?.startsWith("LXY-"));
     const isExperimental = (node) => Boolean(node.name?.includes("实验性"));
     const isAdvanced = (node) => Boolean(node.name?.includes("高级"));
     const telegramCandidatesByCountry = telegramPreferredCountries.map(
@@ -633,69 +628,6 @@ https://github.com/powerfullz/override-rules
     });
     const TELEGRAM_MAX_MEMBERS = 20;
     const telegramProxies = telegramOrdered.length ? telegramOrdered.slice(0, TELEGRAM_MAX_MEMBERS) : [REJECT_TARGET];
-    const DISCORD_PROBE_URL = "https://discord.com/api/v10/gateway";
-    const DISCORD_MEASURED_ORDER = [
-      "LXY-🇬🇧英国伦敦02|流媒体|0.1x",
-      // 6/6  477ms
-      "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
-      // 6/6  501ms
-      "LXY-🇺🇸美国03|流媒体|0.1x",
-      // 6/6  765ms
-      "LXY-🇺🇸美国04|流媒体|0.1x",
-      // 6/6  861ms
-      "LXY-🇬🇧英国伦敦02|CTCU|0.1x",
-      // 6/6  895ms
-      "LXY-🇺🇸美国01|流媒体|0.1x",
-      // 6/6  919ms
-      "LXY-🇺🇸美国02|流媒体|0.1x",
-      // 6/6 1152ms
-      "LXY-🇺🇸美国05|流媒体|0.1x",
-      // 6/6 1285ms
-      "LXY-🇯🇵日本高速07|BGP|CTCU",
-      // 6/6 1927ms
-      "LXY-🇯🇵日本高速06|BGP|CTCU",
-      // 6/6 2144ms
-      "LXY-🇯🇵日本高速01|CTCU|0.5x",
-      // 6/6 2171ms
-      "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
-      // 6/6 2345ms
-      "LXY-🇯🇵日本高速02|CTCU|0.5x",
-      // 6/6 2469ms
-      "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
-      // 6/6 2937ms
-      "LXY-🇸🇬新加坡专线01|BGP|流媒体",
-      // 5/6 1660ms
-      "LXY-🇯🇵日本专线01|BGP|流媒体",
-      // 5/6 1709ms
-      "LXY-🇸🇬新加坡专线03|BGP|流媒体",
-      // 5/6 3160ms
-      "LXY-🇸🇬新加坡专线02|BGP|流媒体",
-      // 4/6 3124ms
-      "LXY-🇯🇵日本专线04|BGP|流媒体"
-      // 3/6 2789ms
-    ];
-    const DISCORD_MAX_MEMBERS = 20;
-    const DISCORD_TAGSS_RESERVED = 3;
-    const discordCountries = ["英国", "美国", "新加坡", "日本", "香港", "台湾"];
-    const discordLxyCandidates = [
-      ...discordCountries.flatMap(
-        (country) => (countryNodes[country] || []).filter((node) => isMainPoolNode(node) && !isExperimental(node)).map((node) => node.name).filter(isNotNull)
-      ),
-      ...bkupNodes.map((node) => node.name).filter(isNotNull)
-    ].filter((name, idx, arr) => arr.indexOf(name) === idx);
-    const discordRank = new Map(DISCORD_MEASURED_ORDER.map((name, i) => [name, i]));
-    const discordOrderedLxy = [...discordLxyCandidates].sort((a, b) => {
-      if (lxyRank(a) !== lxyRank(b)) return lxyRank(a) - lxyRank(b);
-      const ia = discordRank.get(a) ?? Number.MAX_SAFE_INTEGER;
-      const ib = discordRank.get(b) ?? Number.MAX_SAFE_INTEGER;
-      return ia - ib;
-    });
-    const discordLxySlots = Math.max(0, DISCORD_MAX_MEMBERS - DISCORD_TAGSS_RESERVED);
-    const discordProxies = [
-      ...discordOrderedLxy.slice(0, discordLxySlots),
-      ...tagssOrdered.slice(0, DISCORD_TAGSS_RESERVED)
-    ];
-    const discordFinal = discordProxies.length ? discordProxies : [PROXY_GROUPS.FALLBACK];
     const regularNames = nonLandingNodes.filter((node) => !/bkup/i.test(node.name || "")).map((node) => node.name).filter(isNotNull);
     const backupNames = bkupNodes.map((node) => node.name).filter(isNotNull);
     const generalPool = (skipHongKong) => {
@@ -804,23 +736,6 @@ https://github.com/powerfullz/override-rules
         "max-failed-times": 2,
         lazy: false,
         proxies: telegramProxies
-      },
-      // 6b. Discord：与 Telegram 同构的 fallback（具体节点、探针打 Discord 自己的端点）。
-      //     只在这一组里，避免 discord 流量跟着 选择代理→故障转移 的 cp.cloudflare.com
-      //     竞速结果漂移（那是「到 Cloudflare 快」而不是「到 Discord 好」，且 15s 一换会
-      //     打断 Gateway WS 长连接）。期望状态 200：/api/v10/gateway 匿名 GET 稳定返回
-      //     200 + {"url":...}；401 表示被墙/被中间盒拦，不应算健康。
-      {
-        name: PROXY_GROUPS.DISCORD,
-        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Discord.png`,
-        type: "fallback",
-        url: DISCORD_PROBE_URL,
-        "expected-status": "200",
-        interval: 60,
-        timeout: 5e3,
-        "max-failed-times": 2,
-        lazy: false,
-        proxies: discordFinal
       },
       // 7. 前置代理 (conditional)
       landing ? {
@@ -1036,7 +951,6 @@ https://github.com/powerfullz/override-rules
         [PROXY_GROUPS.AI_FALLBACK]: 32,
         [PROXY_GROUPS.GOOGLE_FALLBACK]: 33,
         [PROXY_GROUPS.TELEGRAM]: 40,
-        [PROXY_GROUPS.DISCORD]: 41,
         [PROXY_GROUPS.MICROSOFT]: 42,
         [PROXY_GROUPS.GITHUB]: 43,
         [PROXY_GROUPS.BILIBILI]: 44,
@@ -1172,13 +1086,8 @@ https://github.com/powerfullz/override-rules
         ...downloadGroup ? DOWNLOAD_HOSTS.map((host) => `DOMAIN,${host},${downloadGroup}`) : [],
         `RULE-SET,ADBlock,${PROXY_GROUPS.AD_BLOCK}`,
         `RULE-SET,AdditionalFilter,${PROXY_GROUPS.AD_BLOCK}`,
-        // Discord 单独路由（2026-12-02）。原来 discord.com / discord.gg 由 GFWList 兜到
-        // `选择代理`→`故障转移`，而后者按 cp.cloudflare.com 每 15s 竞速换节点，
-        // 与「到 Discord 好不好」无关，且换节点会掐断 Gateway WS 长连接。
-        // 必须放在 StaticResources / GFWList 之前：实测 cdn.discordapp.com 会被
-        // StaticResources 先接走、discord.com 会被 GFWList 接走，两条都通向 选择代理。
-        // GEOSITE,discord 覆盖 discord.com/.gg/.app/.net/.media/discordstatus.com 等。
-        `GEOSITE,discord,${PROXY_GROUPS.DISCORD}`,
+        // No dedicated Discord pool: use the existing default proxy, including browse=tagss.
+        `GEOSITE,discord,${PROXY_GROUPS.SELECT}`,
         // Narrow exceptions for service-owned assets also matched by generic CDN rules.
         `DOMAIN,cdn.openai.com,${PROXY_GROUPS.AI_SERVICE}`,
         `DOMAIN,status.claude.com,${PROXY_GROUPS.AI_SERVICE}`,

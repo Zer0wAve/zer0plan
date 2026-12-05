@@ -147,6 +147,12 @@ def sample(nodes, batch, control, dns, on_network=lambda: None):
                 p.wait()
 
 
+def select_control_node(groups, nodes):
+    # Use ranked concrete LXY nodes from the existing general fallback pool.
+    pool = next((g.get('proxies', []) for g in groups if g['name'] == '故障转移'), [])
+    return next((name for name in pool if name in nodes), None)
+
+
 def run_scan(limit):
     raw = yaml.safe_load((MIHOMO/'config.yaml').read_text())
     nodes = candidates(raw['proxies'])
@@ -158,8 +164,7 @@ def run_scan(limit):
     if now - prev.get('attempted_at', 0) < DAILY:
         return prev, None
     by_age = sorted(nodes, key=lambda name: (rows.get(name, {}).get('at', 0), name))
-    pool = next(g for g in raw['proxy-groups'] if g['name'] == 'Discord')['proxies']
-    control = next((n for n in pool if n in nodes), None)
+    control = select_control_node(raw['proxy-groups'], nodes)
     if not control:
         raise RuntimeError('no LXY control node configured')
     batch = by_age[:limit]

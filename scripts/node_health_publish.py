@@ -95,7 +95,7 @@ def verify_cloud(sha, snapshot):
             inputs = [node for node in c['proxies'] if f == 'desktop_noflw' or node['name'] != 'Homesweethome']
             want = groups(render(js,inputs,process=f=='desktop_noflw',mobile=f!='desktop_noflw'))
             got = groups(c)
-            for group in ('手动选择','故障转移','LXY待复测','Video','Telegram','Discord','Google故障转移','AI故障转移','tagss专线'):
+            for group in ('手动选择','故障转移','LXY待复测','Video','Telegram','Google故障转移','AI故障转移','tagss专线'):
                 if got.get(group, {}).get('proxies', []) != want.get(group, {}).get('proxies', []):
                     raise RuntimeError(f'cloud {f}/{group} has not consumed published order')
     return sha
