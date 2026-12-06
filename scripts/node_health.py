@@ -69,7 +69,7 @@ def identity(node):
     return hashlib.sha256(json.dumps(node, sort_keys=True).encode()).hexdigest()
 
 
-def sample(nodes, batch, control, dns, on_network=lambda: None):
+def sample(nodes, batch, controls, dns, on_network=lambda: None):
     """One authorized subscription connection at a time, only to two fixed public HTTPS URLs."""
     with tempfile.TemporaryDirectory(dir=SCRATCH, prefix='lxy-health-') as tmp:
         work = Path(tmp)
@@ -78,7 +78,7 @@ def sample(nodes, batch, control, dns, on_network=lambda: None):
                 sock.bind(('127.0.0.1', 0))
             port, ctl = (sock.getsockname()[1] for sock in (a, b))
         secret = secrets.token_urlsafe(32)
-        selected = [control, *[n for n in batch if n != control]]
+        selected = list(dict.fromkeys([*controls, *batch]))
         conf = {'mixed-port': port, 'bind-address': '127.0.0.1', 'allow-lan': False,
                 'external-controller': f'127.0.0.1:{ctl}', 'secret': secret,
                 'mode': 'rule', 'log-level': 'silent', 'dns': {
@@ -131,8 +131,7 @@ def sample(nodes, batch, control, dns, on_network=lambda: None):
             else:
                 raise RuntimeError('isolated Mihomo controller not ready')
             on_network()
-            if not all(measure(control, both=True)):
-                raise RuntimeError('LXY control node/target failed; no score updates')
+            control = verify_control(controls, measure)
             result = {n: measure(n) for n in batch}
             # When any node failed, retest control once before accepting failures.
             if any(not all(checks) for checks in result.values()) and not all(measure(control, both=True)):
@@ -147,10 +146,17 @@ def sample(nodes, batch, control, dns, on_network=lambda: None):
                 p.wait()
 
 
-def select_control_node(groups, nodes):
-    # Use ranked concrete LXY nodes from the existing general fallback pool.
+def select_control_nodes(groups, nodes):
+    # Cap at two distinct concrete LXY nodes from the existing ranked pool.
     pool = next((g.get('proxies', []) for g in groups if g['name'] == '故障转移'), [])
-    return next((name for name in pool if name in nodes), None)
+    return list(dict.fromkeys(name for name in pool if name in nodes))[:2]
+
+
+def verify_control(controls, measure):
+    for name in controls:
+        if all(measure(name, both=True)):
+            return name
+    raise RuntimeError('LXY control nodes/targets failed; no score updates')
 
 
 def run_scan(limit):
@@ -164,15 +170,15 @@ def run_scan(limit):
     if now - prev.get('attempted_at', 0) < DAILY:
         return prev, None
     by_age = sorted(nodes, key=lambda name: (rows.get(name, {}).get('at', 0), name))
-    control = select_control_node(raw['proxy-groups'], nodes)
-    if not control:
+    controls = select_control_nodes(raw['proxy-groups'], nodes)
+    if not controls:
         raise RuntimeError('no LXY control node configured')
     batch = by_age[:limit]
     # Debit the attempt immediately before the first external request.
     def debit():
         prev['attempted_at'] = now
         atomic_json(STATE, prev)
-    observations = sample(nodes, batch, control, raw['dns'], debit)
+    observations = sample(nodes, batch, controls, raw['dns'], debit)
     for name, checks in observations.items():
         rows[name] = evidence(rows.get(name, {}), identity(nodes[name]), checks, now)
     prev.update({'rows': {name: row for name, row in rows.items() if name in nodes}, 'observed_at': now, 'inventory': len(nodes),

@@ -1,5 +1,5 @@
 import unittest
-from node_health import evidence, projection, candidates, select_control_node, MIN_GAP
+from node_health import evidence, projection, candidates, select_control_nodes, MIN_GAP
 
 
 class PolicyTests(unittest.TestCase):
@@ -11,8 +11,27 @@ class PolicyTests(unittest.TestCase):
     def test_control_uses_first_concrete_lxy_node_without_discord_group(self):
         nodes = candidates([{'name': 'LXY-b'}, {'name': 'LXY-a'}, {'name': 'TAG-hk'}])
         groups = [{'name': '故障转移', 'proxies': ['TAG-hk', '香港节点', 'LXY-b', 'LXY-a']}]
-        self.assertEqual(select_control_node(groups, nodes), 'LXY-b')
-        self.assertIsNone(select_control_node([], nodes))
+        self.assertEqual(select_control_nodes(groups, nodes), ['LXY-b', 'LXY-a'])
+        self.assertEqual(select_control_nodes([], nodes), [])
+
+    def test_control_uses_second_ranked_lxy_if_first_fails(self):
+        import node_health as m
+        groups = [{'name': '故障转移', 'proxies': ['TAG-a', 'LXY-a', 'LXY-b', 'LXY-c']}]
+        nodes = {n: {} for n in groups[0]['proxies'][1:]}
+        attempts = []
+        def measure(name, both=False):
+            attempts.append((name, both))
+            return [True, name == 'LXY-b']
+        self.assertEqual(m.verify_control(m.select_control_nodes(groups, nodes), measure), 'LXY-b')
+        self.assertEqual(attempts, [('LXY-a', True), ('LXY-b', True)])
+
+    def test_both_controls_fail_closed_without_scanning_third(self):
+        import node_health as m
+        groups = [{'name': '故障转移', 'proxies': ['LXY-a', 'LXY-a', 'LXY-b', 'LXY-c']}]
+        controls = m.select_control_nodes(groups, dict.fromkeys(groups[0]['proxies']))
+        self.assertEqual(controls, ['LXY-a', 'LXY-b'])
+        with self.assertRaisesRegex(RuntimeError, 'no score updates'):
+            m.verify_control(controls, lambda name, both=False: [True, False])
 
     def test_quarantine_and_recovery_need_two_separate_visits(self):
         row = evidence({}, "first", [False, False], 100)
