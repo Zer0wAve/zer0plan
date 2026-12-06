@@ -25,13 +25,25 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(m.verify_control(m.select_control_nodes(groups, nodes), measure), 'LXY-b')
         self.assertEqual(attempts, [('LXY-a', True), ('LXY-b', True)])
 
-    def test_both_controls_fail_closed_without_scanning_third(self):
+    def test_control_skips_quarantined_pool_head(self):
+        nodes = candidates([{'name': 'LXY-a'}, {'name': 'LXY-b'}, {'name': 'LXY-c'}])
+        groups = [{'name': '故障转移', 'proxies': ['LXY-a', 'LXY-b', 'LXY-c']}]
+        rows = {'LXY-a': {'state': 'quarantined'}, 'LXY-b': {'state': 'healthy'}}
+        self.assertEqual(select_control_nodes(groups, nodes, rows), ['LXY-b', 'LXY-c'])
+
+    def test_controls_stay_bounded_and_fail_closed(self):
         import node_health as m
-        groups = [{'name': '故障转移', 'proxies': ['LXY-a', 'LXY-a', 'LXY-b', 'LXY-c']}]
+        groups = [{'name': '故障转移', 'proxies': ['LXY-a', 'LXY-a', *[f'LXY-x{i}' for i in range(12)]]}]
         controls = m.select_control_nodes(groups, dict.fromkeys(groups[0]['proxies']))
-        self.assertEqual(controls, ['LXY-a', 'LXY-b'])
+        self.assertEqual(controls[:2], ['LXY-a', 'LXY-x0'])
+        self.assertEqual(len(controls), m.CONTROL_CANDIDATES)
+        attempted = []
+        def measure(name, both=False):
+            attempted.append(name)
+            return [True, False]
         with self.assertRaisesRegex(RuntimeError, 'no score updates'):
-            m.verify_control(controls, lambda name, both=False: [True, False])
+            m.verify_control(controls, measure)
+        self.assertEqual(attempted, controls)
 
     def test_quarantine_and_recovery_need_two_separate_visits(self):
         row = evidence({}, "first", [False, False], 100)

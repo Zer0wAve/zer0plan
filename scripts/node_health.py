@@ -21,6 +21,10 @@ STATE = HOME / '.hermes/state/lxy-node-health.json'
 MIN_GAP = 18 * 3600
 GAP = 5
 BATCH = 6
+# A control is only kept as a sanity anchor while it can still reach both fixed
+# targets; the ranked pool's head can go stale (dead nodes keep their names), so
+# walk far enough down the pool to find a live one before failing closed.
+CONTROL_CANDIDATES = 8
 TARGETS = (('https://cp.cloudflare.com/', 204), ('https://www.apple.com/library/test/success.html', 200))
 DAILY = 22 * 3600
 
@@ -118,7 +122,9 @@ def sample(nodes, batch, controls, dns, on_network=lambda: None):
             api('/proxies/NODE-HEALTH', {'name': name})
             assert json.loads(api('/proxies/NODE-HEALTH'))['now'] == name
             first = check(TARGETS[0])
-            return [first, check(TARGETS[1])] if both or not first else [True]
+            if both:
+                return [True, check(TARGETS[1])] if first else [False, False]
+            return [True] if first else [False, check(TARGETS[1])]
         try:
             for _ in range(30):
                 try:
@@ -146,10 +152,14 @@ def sample(nodes, batch, controls, dns, on_network=lambda: None):
                 p.wait()
 
 
-def select_control_nodes(groups, nodes):
-    # Cap at two distinct concrete LXY nodes from the existing ranked pool.
+def select_control_nodes(groups, nodes, rows=None):
+    # Walk the ranked concrete LXY pool, skipping nodes already quarantined, and
+    # stop at a bounded number of candidates so a stale pool head cannot kill the
+    # scan while keeping probe volume modest.
     pool = next((g.get('proxies', []) for g in groups if g['name'] == '故障转移'), [])
-    return list(dict.fromkeys(name for name in pool if name in nodes))[:2]
+    quarantined = {name for name, row in (rows or {}).items() if row.get('state') == 'quarantined'}
+    ordered = [name for name in dict.fromkeys(name for name in pool if name in nodes) if name not in quarantined]
+    return ordered[:CONTROL_CANDIDATES]
 
 
 def verify_control(controls, measure):
@@ -170,7 +180,7 @@ def run_scan(limit, *, bypass_cooldown=False):
     if not bypass_cooldown and now - prev.get('attempted_at', 0) < DAILY:
         return prev, None
     by_age = sorted(nodes, key=lambda name: (rows.get(name, {}).get('at', 0), name))
-    controls = select_control_nodes(raw['proxy-groups'], nodes)
+    controls = select_control_nodes(raw['proxy-groups'], nodes, rows)
     if not controls:
         raise RuntimeError('no LXY control node configured')
     batch = by_age[:limit]
