@@ -159,7 +159,7 @@ def verify_control(controls, measure):
     raise RuntimeError('LXY control nodes/targets failed; no score updates')
 
 
-def run_scan(limit):
+def run_scan(limit, *, bypass_cooldown=False):
     raw = yaml.safe_load((MIHOMO/'config.yaml').read_text())
     nodes = candidates(raw['proxies'])
     if len(nodes) < 6 or len(nodes) != sum(1 for p in raw['proxies'] if p['name'].startswith('LXY-') and not p.get('dialer-proxy')):
@@ -167,7 +167,7 @@ def run_scan(limit):
     prev: dict = json.loads(STATE.read_text()) if STATE.exists() else {'rows': {}}
     rows = prev['rows']
     now = int(time.time())
-    if now - prev.get('attempted_at', 0) < DAILY:
+    if not bypass_cooldown and now - prev.get('attempted_at', 0) < DAILY:
         return prev, None
     by_age = sorted(nodes, key=lambda name: (rows.get(name, {}).get('at', 0), name))
     controls = select_control_nodes(raw['proxy-groups'], nodes)
@@ -193,10 +193,12 @@ def main():
     ap.add_argument('--limit', type=int, choices=range(1,BATCH+1), default=BATCH)
     ap.add_argument('--report', action='store_true')
     ap.add_argument('--publish', action='store_true')
+    ap.add_argument('--bypass-local-cooldown', action='store_true',
+                    help='Manually run once before the local scan cooldown expires')
     args = ap.parse_args()
     with STATE.with_suffix('.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        data, report = run_scan(args.limit)
+        data, report = run_scan(args.limit, bypass_cooldown=args.bypass_local_cooldown)
         if args.report:
             print(json.dumps({'batch': report, 'inventory': data.get('inventory'), 'tagss_probes': 0}, ensure_ascii=False))
         if args.publish:

@@ -45,6 +45,33 @@ class PolicyTests(unittest.TestCase):
         self.assertEqual(row["state"], "healthy")
         self.assertEqual(evidence(row, "changed", [False, True], row["at"] + MIN_GAP)["state"], "degraded")
 
+    def test_manual_override_records_one_real_attempt_and_preserves_evidence_gap(self):
+        import json
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        import node_health as m
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            state = root / 'state.json'
+            nodes = [{'name': f'LXY-{i}'} for i in range(6)]
+            now = 100_000
+            old = m.evidence({}, m.identity(nodes[1]), [False, False], now - 60)
+            state.write_text(json.dumps({'attempted_at': now - 60, 'rows': {'LXY-1': old}}))
+            (root / 'config.yaml').write_text(json.dumps({'proxies': nodes, 'dns': {},
+                'proxy-groups': [{'name': '故障转移', 'proxies': ['LXY-0', 'LXY-1']}]}))
+            def sample(_, batch, controls, dns, debit):
+                debit()
+                return {name: [False, False] for name in batch}
+            with patch.multiple(m, STATE=state, MIHOMO=root), patch.object(m.time, 'time', return_value=now), patch.object(m, 'sample', side_effect=sample) as probe:
+                self.assertIsNone(m.run_scan(3)[1])
+                data, report = m.run_scan(3, bypass_cooldown=True)
+                self.assertEqual(report['tested'], 3)
+                self.assertEqual(data['rows']['LXY-1'], old)
+                self.assertEqual(json.loads(state.read_text())['attempted_at'], now)
+                self.assertIsNone(m.run_scan(3)[1])
+                self.assertEqual(probe.call_count, 1)
+
     def test_snapshot_has_only_lxy_names_and_no_observations(self):
         rows = {"LXY-a": {"state": "degraded", "id": "secret"}, "TAG-a": {"state": "quarantined"}}
         self.assertEqual(projection(rows), {"LXY-a": "degraded"})
