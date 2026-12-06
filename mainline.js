@@ -323,7 +323,11 @@ https://github.com/powerfullz/override-rules
     "src/lxy-health.json"() {
       lxy_health_default = {
         "LXY-🇨🇳台湾专线01|BGP|流媒体": "degraded",
-        "LXY-🇬🇧英国伦敦01|CTCU|0.1x": "degraded"
+        "LXY-🇬🇧英国伦敦01|CTCU|0.1x": "degraded",
+        "LXY-🇭🇰香港专线01|BGP|住宅IP": "degraded",
+        "LXY-🇭🇰香港专线02|BGP|住宅IP": "degraded",
+        "LXY-🇭🇰香港专线03|BGP|住宅IP": "degraded",
+        "LXY-🇭🇰香港专线04|BGP|住宅IP": "degraded"
       };
     }
   });
