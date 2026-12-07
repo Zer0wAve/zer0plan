@@ -1,5 +1,30 @@
 import unittest
-from node_health import evidence, projection, candidates, select_control_nodes, MIN_GAP
+from node_health import (evidence, projection, candidates, select_control_nodes, MIN_GAP,
+                         classify, ProbeBlocked)
+
+
+class ProbeClassificationTests(unittest.TestCase):
+    def test_rate_limit_aborts_whole_scan(self):
+        for status, tunnel in ((429, 200), (204, 429)):
+            with self.assertRaisesRegex(RuntimeError, 'scan aborted'):
+                classify(status, tunnel, 204)
+
+    def test_blocked_egress_is_one_node_failure_not_a_scan_abort(self):
+        for status, tunnel, expected in ((403, 200, 204), (451, 200, 204), (204, 403, 204)):
+            with self.assertRaises(ProbeBlocked):
+                classify(status, tunnel, expected)
+
+    def test_control_recheck_only_when_every_node_failed(self):
+        from node_health import needs_control_recheck
+        self.assertTrue(needs_control_recheck({'a': [False, False], 'b': [False]}))
+        self.assertFalse(needs_control_recheck({'a': [False, False], 'b': [True]}))
+        self.assertFalse(needs_control_recheck({'a': [False, True]}))
+        self.assertFalse(needs_control_recheck({}))
+
+    def test_expected_and_no_response_statuses(self):
+        self.assertTrue(classify(204, 200, 204))
+        self.assertTrue(classify(200, 200, 200))
+        self.assertFalse(classify(0, 200, 204))
 
 
 class PolicyTests(unittest.TestCase):

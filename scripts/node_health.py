@@ -25,13 +25,42 @@ BATCH = 6
 # targets; the ranked pool's head can go stale (dead nodes keep their names), so
 # walk far enough down the pool to find a live one before failing closed.
 CONTROL_CANDIDATES = 8
-TARGETS = (('https://cp.cloudflare.com/', 204), ('https://www.apple.com/library/test/success.html', 200))
+# 2026-12-07: cp.cloudflare.com 开始对本批 LXY 出口的 HEAD 请求返回 403（生产 mihomo
+# 同一出口也一样），原先以它为首要探测点会把整轮判成控制失败。改用与 proxy-line-evaluation
+# 一致的标准 captive-portal 端点 gstatic/generate_204；第二个点保留 Apple 以保持双源独立。
+TARGETS = (('https://www.gstatic.com/generate_204', 204), ('https://www.apple.com/library/test/success.html', 200))
 DAILY = 22 * 3600
+
+
+class ProbeBlocked(RuntimeError):
+    """单个节点的探测被目标以意外状态码拒绝（如 403）：算该节点这次失败，不代表整轮不可信。
+
+    2026-12-07 修：此前任何意外状态码都直接 abort 整轮，一个出口 IP 被 Cloudflare
+    拦成 403 就会让当天所有节点都拿不到评分（观察时间停在上一轮）。保留 429 全局 abort
+    （限流时分数不可信），其余按节点失败记；控制节点若也全被挡，控制复测仍会 fail-closed。
+    """
 
 
 def candidates(proxies):
     return dict(sorted((p['name'], p) for p in proxies
                        if p['name'].startswith('LXY-') and not p.get('dialer-proxy')))
+
+
+def needs_control_recheck(result):
+    """整批都没打通任何目标时必须复验控制节点；有一个通了就说明本机路径可用。"""
+    return bool(result) and not any(any(checks) for checks in result.values())
+
+
+def classify(status, tunnel, expected):
+    """把一次 curl 探测结果分成三类：限流（整轮不可信）、目标/出口被挡（该节点失败）、正常。
+
+    429 仍然让整轮 abort；其余意外状态码只归因到这一个节点，由 measure() 记成失败。
+    """
+    if status == 429 or tunnel == 429:
+        raise RuntimeError(f'rate limited ({status}/{tunnel}); scan aborted without updating scores')
+    if status not in (0, expected) or tunnel not in (0, 200):
+        raise ProbeBlocked(f'unexpected HTTP status {status}/{tunnel}')
+    return status == expected and tunnel == 200
 
 
 def evidence(old, identity, checks, now):
@@ -113,18 +142,20 @@ def sample(nodes, batch, controls, dns, on_network=lambda: None):
                 '--head','--silent','--connect-timeout','5','--max-time','8','--output','/dev/null',
                 '--write-out','%{http_code} %{http_connect}',url], capture_output=True, text=True, timeout=10)
             status, tunnel = map(int, out.stdout.split())
-            if status == 429 or tunnel == 429 or status not in (0, expected) or tunnel not in (0, 200):
-                raise RuntimeError(f'unexpected HTTP status {status}/{tunnel}; scan aborted without updating scores')
+            classify(status, tunnel, expected)
             if status == 0 and out.returncode not in (5,6,7,28,35,52,55,56,60,97):
                 raise RuntimeError(f'curl probe error {out.returncode}; no score updates')
             return out.returncode == 0 and status == expected and tunnel == 200
         def measure(name, both=False):
             api('/proxies/NODE-HEALTH', {'name': name})
             assert json.loads(api('/proxies/NODE-HEALTH'))['now'] == name
-            first = check(TARGETS[0])
-            if both:
-                return [True, check(TARGETS[1])] if first else [False, False]
-            return [True] if first else [False, check(TARGETS[1])]
+            try:
+                first = check(TARGETS[0])
+                if both:
+                    return [True, check(TARGETS[1])] if first else [False, False]
+                return [True] if first else [False, check(TARGETS[1])]
+            except ProbeBlocked:
+                return [False, False] if both else [False]
         try:
             for _ in range(30):
                 try:
@@ -137,11 +168,15 @@ def sample(nodes, batch, controls, dns, on_network=lambda: None):
             else:
                 raise RuntimeError('isolated Mihomo controller not ready')
             on_network()
-            control = verify_control(controls, measure)
+            verify_control(controls, measure)
             result = {n: measure(n) for n in batch}
-            # When any node failed, retest control once before accepting failures.
-            if any(not all(checks) for checks in result.values()) and not all(measure(control, both=True)):
-                raise RuntimeError('post-probe LXY control failed; no score updates')
+            # 2026-12-07 改：只有「这一批全都没打通任何目标」时才复验控制节点，用来区分
+            # 「本机/上游路径突然坏死」和「这些节点自己就是死的」。只要有一个节点打通了目标，
+            # 本机路径已被证明可用，个别节点的失败就是它自己的问题，直接记分。
+            # 原先将「任一失败」都触发单点控制复测，而 LXY 控制节点本身抖动频繁，复测一失败
+            # 就整轮作废（自 12-06 起连续多日零评分）。
+            if needs_control_recheck(result):
+                verify_control(controls, measure)
             return result
         finally:
             p.terminate()
