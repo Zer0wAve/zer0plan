@@ -331,7 +331,8 @@ https://github.com/powerfullz/override-rules
         "LXY-🇭🇰香港专线04|BGP|住宅IP": "degraded",
         "LXY-🇭🇰香港专线05|BGP|住宅IP": "degraded",
         "LXY-🇭🇰香港高速01|BGP|CMCU": "degraded",
-        "LXY-🇭🇰香港高速02|BGP|CMCU": "degraded"
+        "LXY-🇭🇰香港高速02|BGP|CMCU": "degraded",
+        "LXY-🇯🇵日本高速01|CTCU|0.5x": "degraded"
       };
     }
   });
