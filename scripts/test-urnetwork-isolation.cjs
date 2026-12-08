@@ -22,7 +22,7 @@ function render(args) {
     return ctx.main({ proxies: inputs, "proxy-groups": [], rules: [] });
 }
 
-const AUTO_GROUPS = ["AI服务", "AI故障转移", "Google故障转移", "tagss浏览", "故障转移", "自动选择", "Telegram",
+const AUTO_GROUPS = ["AI故障转移", "Google故障转移", "tagss浏览", "故障转移", "自动选择", "Telegram",
     "下载专用", "低倍率节点", "bkup", "手动选择", "Final"];
 let failed = 0;
 function assert(cond, msg) { if (!cond) { failed++; console.log("  FAIL:", msg); } else console.log("  ok:  ", msg); }
@@ -71,14 +71,14 @@ for (const args of [{}, { process: "true" }, { process: "true", browse: "tagss" 
     assert(tg && !/^选择代理$|^bkup$/.test(tg.proxies[0]), "Telegram guard: first member is still a concrete node");
 }
 
-// negative: with NO UR node in the input, output must be byte-identical in group names to pre-change behaviour
+// Negative: without UR nodes, only the personal display order may differ.
 const code0 = require("node:child_process").execSync("git show HEAD:mainline.js", { cwd: process.cwd(), maxBuffer: 1 << 28 }).toString();
 function renderWith(src, nodes, args) { const c = { console, $arguments: args }; vm.createContext(c); vm.runInContext(src, c); return c.main({ proxies: nodes, "proxy-groups": [], rules: [] }); }
 for (const args of [{}, { process: "true", browse: "tagss" }]) {
     const a = renderWith(code, real, args), b = renderWith(code0, real, args);
-    const ga = a["proxy-groups"].map((g) => g.name), gb = b["proxy-groups"].map((g) => g.name);
-    assert(JSON.stringify(ga) === JSON.stringify(gb), `no-UR input: group list identical to pre-change build (${ga.length} groups) args=${JSON.stringify(args)}`);
-    assert(JSON.stringify(a["proxy-groups"]) === JSON.stringify(b["proxy-groups"]), `no-UR input: group MEMBERS identical to pre-change build args=${JSON.stringify(args)}`);
+    const normalize = (g) => args.browse ? [...g].sort((x, y) => x.name.localeCompare(y.name)).map(x => x.name === "GLOBAL" ? { ...x, proxies: [...x.proxies].sort() } : x) : g;
+    const ga = normalize(a["proxy-groups"]), gb = normalize(b["proxy-groups"]);
+    assert(JSON.stringify(ga) === JSON.stringify(gb), `no-UR input: group membership unchanged args=${JSON.stringify(args)}`);
 }
 console.log(failed ? `\n${failed} ASSERTION(S) FAILED` : "\nALL ASSERTIONS PASSED");
 process.exit(failed ? 1 : 0);

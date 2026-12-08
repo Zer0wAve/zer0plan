@@ -134,14 +134,17 @@ export function buildDownloadMembers(nodes: ProxyNode[]): string[] {
 
 /**
  * `browse=tagss` 产物的客户端功能排序：只重排组在 YAML / GLOBAL 里的展示顺序，
- * 不改组名、图标、成员、规则或依赖。非 opt-in 产物不经过这里。
- * 聚类：日常 → 地区/手选 → 下载/影音 → AI/Google → 通讯与其它。
+ * 排序不改组名、成员或规则；非 opt-in 产物不经过这里。
+ * 聚类：日常 → Google/AI/住宅手选 → 地区/手选 → 下载/影音 → 服务备用与通讯。
  */
 const PURPOSE_RANK: Record<string, number> = {
     [PROXY_GROUPS.SELECT]: 0,
     [PROXY_GROUPS.TAGSS_BROWSE]: 1,
     [PROXY_GROUPS.FALLBACK]: 2,
     [PROXY_GROUPS.AUTO]: 3,
+    [PROXY_GROUPS.GOOGLE]: 4,
+    [PROXY_GROUPS.AI_SERVICE]: 5,
+    [PROXY_GROUPS.URNETWORK_SELECT]: 6,
     [PROXY_GROUPS.MANUAL]: 10,
     [PROXY_GROUPS.LOW_COST]: 12,
     [PROXY_GROUPS.BKUP]: 13,
@@ -149,12 +152,9 @@ const PURPOSE_RANK: Record<string, number> = {
     [PROXY_GROUPS.LANDING]: 15,
     [PROXY_GROUPS.TAGSS_SELECT]: 16,
     [PROXY_GROUPS.TAGSS_HIGH_RATE]: 17,
-    [PROXY_GROUPS.URNETWORK_SELECT]: 18,
     [PROXY_GROUPS.URNETWORK_ENTRY]: 19,
     [PROXY_GROUPS.VIDEO]: 20,
     [PROXY_GROUPS.DOWNLOAD]: 21,
-    [PROXY_GROUPS.AI_SERVICE]: 30,
-    [PROXY_GROUPS.GOOGLE]: 31,
     [PROXY_GROUPS.AI_FALLBACK]: 32,
     [PROXY_GROUPS.GOOGLE_FALLBACK]: 33,
     [PROXY_GROUPS.TELEGRAM]: 40,
@@ -224,6 +224,9 @@ export function buildProxyGroups({
     // AI 与 Google 共用同一 tagss 池（同一证据分级）。
     const aiSafeMembers = tagssPool;
     const googleSafeProxies = tagssPool;
+    // Explicit opt-in for personal clients only; never put residential into a fallback pool.
+    const serviceResidentialChoice =
+        browseTagss && urnetworkMembers.length > 0 ? [PROXY_GROUPS.URNETWORK_SELECT] : [];
 
     // tagss专线 手选组：列全部 tagss 节点（含日本/韩国/港台/澳新/东南亚/欧洲等小众地区），
     // 用户偶尔要「切到指定地区购物」时在这里手选；按 tagss 实测名次排，未测地区按原名排。
@@ -443,7 +446,7 @@ export function buildProxyGroups({
             name: PROXY_GROUPS.AI_SERVICE,
             icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png`,
             type: "select",
-            proxies: [PROXY_GROUPS.AI_FALLBACK, ...aiSafeMembers],
+            proxies: [PROXY_GROUPS.AI_FALLBACK, ...aiSafeMembers, ...serviceResidentialChoice],
         },
         // 6. Telegram：独立 fallback 组。以 Telegram Bot API 本身作为健康检查目标，
         //    第一次实际连接失败即触发复检；保持 fallback 而非 url-test，避免稳定时主动换节点。
@@ -506,7 +509,7 @@ export function buildProxyGroups({
             // （fallback 里只有 REJECT 没有意义，且会多一层嵌套）。
             proxies:
                 googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET
-                    ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies]
+                    ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...serviceResidentialChoice]
                     : [REJECT_TARGET],
         },
         // 11. 微软服务

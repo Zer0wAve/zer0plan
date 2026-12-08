@@ -234,7 +234,7 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     assert.ok(browse.rules.includes("GEOIP,cn,DIRECT"), `${file}: 国内直连兜底丢了`);
     assertRuleTargetsExist(browse);
 
-    // ── 客户端功能排序（仅 browse=tagss）：日常 → 地区/手选 → 下载/影音 → AI/Google → 通讯/其它 ──
+    // ── 客户端功能排序（仅 browse=tagss）：日常 → 常用服务 → 地区/手选 → 下载/影音 → 备用/通讯 ──
     const idx = (name) => browse["proxy-groups"].findIndex((g) => g.name === name);
     assert.equal(browse["proxy-groups"][0].name, "选择代理", `${file}: browse 首组不是选择代理`);
     assert.deepEqual(
@@ -246,9 +246,9 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     assert.ok(idx("手动选择") < idx("Video"), `${file}: 手动选择 没在 Video 之前`);
     assert.ok(idx("低倍率节点") < idx("Video"), `${file}: 低倍率节点 没在 Video 之前`);
     assert.ok(idx("tagss专线") < idx("Video"), `${file}: tagss专线 没在 Video 之前`);
-    // 下载/影音 在 AI/Google 之前
-    assert.ok(idx("Video") < idx("AI服务"), `${file}: Video 没在 AI 之前`);
-    assert.ok(idx("下载专用") < idx("AI服务"), `${file}: 下载专用 没在 AI 之前`);
+    // 常用服务入口在地区和影音之前，故障转移组仍留在后面。
+    assert.ok(idx("谷歌服务") < idx("AI服务"), `${file}: 谷歌服务 应紧邻 AI服务 之前`);
+    assert.ok(idx("AI服务") < idx("手动选择"), `${file}: AI服务 没有前移`);
     // AI/Google 在通讯之前
     assert.ok(idx("AI故障转移") < idx("Telegram"), `${file}: AI故障转移 没在 Telegram 之前`);
     assert.ok(

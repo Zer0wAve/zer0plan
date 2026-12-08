@@ -581,6 +581,7 @@ https://github.com/powerfullz/override-rules
     const tagssPool = tagssOrdered.length > 0 ? tagssOrdered : [REJECT_TARGET];
     const aiSafeMembers = tagssPool;
     const googleSafeProxies = tagssPool;
+    const serviceResidentialChoice = browseTagss && urnetworkMembers.length > 0 ? [PROXY_GROUPS.URNETWORK_SELECT] : [];
     const tagssSelectMembers = (() => {
       const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
       const excludedRank = new Map(TAGSS_EXCLUDED_NODES.map((name, i) => [name, i]));
@@ -727,7 +728,7 @@ https://github.com/powerfullz/override-rules
         name: PROXY_GROUPS.AI_SERVICE,
         icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png`,
         type: "select",
-        proxies: [PROXY_GROUPS.AI_FALLBACK, ...aiSafeMembers]
+        proxies: [PROXY_GROUPS.AI_FALLBACK, ...aiSafeMembers, ...serviceResidentialChoice]
       },
       // 6. Telegram：独立 fallback 组。以 Telegram Bot API 本身作为健康检查目标，
       //    第一次实际连接失败即触发复检；保持 fallback 而非 url-test，避免稳定时主动换节点。
@@ -784,7 +785,7 @@ https://github.com/powerfullz/override-rules
         type: "select",
         // tagss 全缺时 tagssPool = [REJECT]，此时直接 REJECT，不再挂 Google故障转移 入口
         // （fallback 里只有 REJECT 没有意义，且会多一层嵌套）。
-        proxies: googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies] : [REJECT_TARGET]
+        proxies: googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...serviceResidentialChoice] : [REJECT_TARGET]
       },
       // 11. 微软服务
       {
@@ -977,6 +978,9 @@ https://github.com/powerfullz/override-rules
         [PROXY_GROUPS.TAGSS_BROWSE]: 1,
         [PROXY_GROUPS.FALLBACK]: 2,
         [PROXY_GROUPS.AUTO]: 3,
+        [PROXY_GROUPS.GOOGLE]: 4,
+        [PROXY_GROUPS.AI_SERVICE]: 5,
+        [PROXY_GROUPS.URNETWORK_SELECT]: 6,
         [PROXY_GROUPS.MANUAL]: 10,
         [PROXY_GROUPS.LOW_COST]: 12,
         [PROXY_GROUPS.BKUP]: 13,
@@ -984,12 +988,9 @@ https://github.com/powerfullz/override-rules
         [PROXY_GROUPS.LANDING]: 15,
         [PROXY_GROUPS.TAGSS_SELECT]: 16,
         [PROXY_GROUPS.TAGSS_HIGH_RATE]: 17,
-        [PROXY_GROUPS.URNETWORK_SELECT]: 18,
         [PROXY_GROUPS.URNETWORK_ENTRY]: 19,
         [PROXY_GROUPS.VIDEO]: 20,
         [PROXY_GROUPS.DOWNLOAD]: 21,
-        [PROXY_GROUPS.AI_SERVICE]: 30,
-        [PROXY_GROUPS.GOOGLE]: 31,
         [PROXY_GROUPS.AI_FALLBACK]: 32,
         [PROXY_GROUPS.GOOGLE_FALLBACK]: 33,
         [PROXY_GROUPS.TELEGRAM]: 40,
