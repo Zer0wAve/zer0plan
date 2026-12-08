@@ -80,8 +80,14 @@ function main(config: ClashConfig): ClashConfig {
     if (!config.proxies || !Array.isArray(config.proxies)) {
         throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
     }
-    // tagss 专线节点先摘出来：不参与地区/bkup/低倍率分组，只进 AI/Google 池与 Discord 队尾。
-    const { tagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
+    // 先隔离 TagSS，再按标签分手选组；只有原先获准的 1x 标签能进入自动池。
+    const { tagssNodes: allTagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
+    const isHighRate = (name: string) => Number(/丨(\d+(?:\.\d+)?)x\s/u.exec(name)?.[1]) > 1;
+    const tagssNodes = allTagssNodes.filter(({ name }) => !isHighRate(name));
+    const tagssAutoNodes = tagssNodes.filter(({ name }) => name.includes("丨1x "));
+    const tagssHighRateMembers = [
+        ...new Set(allTagssNodes.map(({ name }) => name).filter(isHighRate)),
+    ];
     const quarantined = regularNodes.filter((node) => isLxyQuarantined(node.name));
     const eligibleNodes = regularNodes
         .filter((node) => !isLxyQuarantined(node.name))
@@ -97,9 +103,9 @@ function main(config: ClashConfig): ClashConfig {
 
     // 浏览缺省（browse=tagss）只对显式传参的产品生效；WSL/NAS/公开订阅默认保持原状。
     // tagss 池为空时自动退回原缺省（故障转移），不会把浏览打成 REJECT。
-    const tagssOrdered = buildTagssPool(tagssNodes);
+    const tagssOrdered = buildTagssPool(tagssAutoNodes);
     // 浏览池与 AI/Google 池相互独立：浏览用 HK01 优先，AI/Google 仍按账号安全实测序。
-    const tagssBrowseOrdered = buildTagssBrowsePool(tagssNodes);
+    const tagssBrowseOrdered = buildTagssBrowsePool(tagssAutoNodes);
     const tagssBrowseEnabled = browseTagss && tagssBrowseOrdered.length > 0;
     const downloadMembers = buildDownloadMembers(effectiveNodes);
 
@@ -116,6 +122,7 @@ function main(config: ClashConfig): ClashConfig {
         nonLandingNodes,
         regexFilter,
         hasTagss: tagssNodes.length > 0,
+        hasTagssHighRate: tagssHighRateMembers.length > 0,
         hasTagssBrowse: tagssBrowseEnabled,
     });
 
@@ -130,6 +137,7 @@ function main(config: ClashConfig): ClashConfig {
         landing,
         landingNodes,
         tagssNodes,
+        tagssHighRateMembers,
         tagssOrdered,
         tagssBrowseOrdered,
         browseTagss: tagssBrowseEnabled,

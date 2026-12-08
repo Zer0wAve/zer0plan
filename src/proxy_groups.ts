@@ -148,6 +148,7 @@ const PURPOSE_RANK: Record<string, number> = {
     [PROXY_GROUPS.FRONT_PROXY]: 14,
     [PROXY_GROUPS.LANDING]: 15,
     [PROXY_GROUPS.TAGSS_SELECT]: 16,
+    [PROXY_GROUPS.TAGSS_HIGH_RATE]: 17,
     [PROXY_GROUPS.VIDEO]: 20,
     [PROXY_GROUPS.DOWNLOAD]: 21,
     [PROXY_GROUPS.AI_SERVICE]: 30,
@@ -189,6 +190,7 @@ export function buildProxyGroups({
     landing,
     landingNodes,
     tagssNodes,
+    tagssHighRateMembers,
     tagssOrdered,
     tagssBrowseOrdered,
     browseTagss,
@@ -606,6 +608,14 @@ export function buildProxyGroups({
                   icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
                   type: "select",
                   proxies: tagssSelectMembers,
+              }
+            : null,
+        tagssHighRateMembers.length > 0
+            ? {
+                  name: PROXY_GROUPS.TAGSS_HIGH_RATE,
+                  icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+                  type: "select",
+                  proxies: tagssHighRateMembers,
               }
             : null,
         // 16. E-Hentai

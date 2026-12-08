@@ -167,6 +167,7 @@ https://github.com/powerfullz/override-rules
         // tagss 专线手选组：给「偶尔切到指定地区购物」用（日本/韩国/港台/澳新/东南亚/欧洲
         // 等小众地区都在这里），不进任何自动池，避免误耗 250G 专线流量。
         TAGSS_SELECT: "tagss专线",
+        TAGSS_HIGH_RATE: "tagss高倍率",
         // 浏览缺省自动组（fallback，纯 tagss）：`browse=tagss` 的产品把它放在 选择代理 首位，
         // 让未命中规则的网页默认吃 tagss 而不是良云。手选仍走 `tagss专线`。
         TAGSS_BROWSE: "tagss浏览",
@@ -555,6 +556,7 @@ https://github.com/powerfullz/override-rules
     landing,
     landingNodes,
     tagssNodes,
+    tagssHighRateMembers,
     tagssOrdered,
     tagssBrowseOrdered,
     browseTagss,
@@ -873,6 +875,12 @@ https://github.com/powerfullz/override-rules
         type: "select",
         proxies: tagssSelectMembers
       } : null,
+      tagssHighRateMembers.length > 0 ? {
+        name: PROXY_GROUPS.TAGSS_HIGH_RATE,
+        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+        type: "select",
+        proxies: tagssHighRateMembers
+      } : null,
       // 16. E-Hentai
       {
         name: PROXY_GROUPS.EHENTAI,
@@ -951,6 +959,7 @@ https://github.com/powerfullz/override-rules
         [PROXY_GROUPS.FRONT_PROXY]: 14,
         [PROXY_GROUPS.LANDING]: 15,
         [PROXY_GROUPS.TAGSS_SELECT]: 16,
+        [PROXY_GROUPS.TAGSS_HIGH_RATE]: 17,
         [PROXY_GROUPS.VIDEO]: 20,
         [PROXY_GROUPS.DOWNLOAD]: 21,
         [PROXY_GROUPS.AI_SERVICE]: 30,
@@ -1391,6 +1400,7 @@ https://github.com/powerfullz/override-rules
     nonLandingNodes,
     regexFilter,
     hasTagss,
+    hasTagssHighRate,
     hasTagssBrowse
   }) {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
@@ -1405,6 +1415,7 @@ https://github.com/powerfullz/override-rules
       suffixedCountryNames,
       lowCost && PROXY_GROUPS.LOW_COST,
       tagssEntry,
+      hasTagssHighRate && PROXY_GROUPS.TAGSS_HIGH_RATE,
       PROXY_GROUPS.MANUAL,
       "DIRECT"
     );
@@ -1490,7 +1501,13 @@ https://github.com/powerfullz/override-rules
         if (!config.proxies || !Array.isArray(config.proxies)) {
           throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
         }
-        const { tagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
+        const { tagssNodes: allTagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
+        const isHighRate = (name) => Number(/丨(\d+(?:\.\d+)?)x\s/u.exec(name)?.[1]) > 1;
+        const tagssNodes = allTagssNodes.filter(({ name }) => !isHighRate(name));
+        const tagssAutoNodes = tagssNodes.filter(({ name }) => name.includes("丨1x "));
+        const tagssHighRateMembers = [
+          ...new Set(allTagssNodes.map(({ name }) => name).filter(isHighRate))
+        ];
         const quarantined = regularNodes.filter((node) => isLxyQuarantined(node.name));
         const eligibleNodes = regularNodes.filter((node) => !isLxyQuarantined(node.name)).sort((a, b) => lxyRank(a.name) - lxyRank(b.name));
         const { landingNodes, nonLandingNodes } = parseNodesByLanding(eligibleNodes);
@@ -1500,8 +1517,8 @@ https://github.com/powerfullz/override-rules
         const countryNodes = parseCountries(activeNodes);
         const lowCostNodes = parseLowCost(activeNodes);
         const countryNames = getActiveCountryNames(countryNodes, countryThreshold);
-        const tagssOrdered = buildTagssPool(tagssNodes);
-        const tagssBrowseOrdered = buildTagssBrowsePool(tagssNodes);
+        const tagssOrdered = buildTagssPool(tagssAutoNodes);
+        const tagssBrowseOrdered = buildTagssBrowsePool(tagssAutoNodes);
         const tagssBrowseEnabled = browseTagss && tagssBrowseOrdered.length > 0;
         const downloadMembers = buildDownloadMembers(effectiveNodes);
         const {
@@ -1517,6 +1534,7 @@ https://github.com/powerfullz/override-rules
           nonLandingNodes,
           regexFilter,
           hasTagss: tagssNodes.length > 0,
+          hasTagssHighRate: tagssHighRateMembers.length > 0,
           hasTagssBrowse: tagssBrowseEnabled
         });
         const proxyGroups = buildProxyGroups({
@@ -1530,6 +1548,7 @@ https://github.com/powerfullz/override-rules
           landing,
           landingNodes,
           tagssNodes,
+          tagssHighRateMembers,
           tagssOrdered,
           tagssBrowseOrdered,
           browseTagss: tagssBrowseEnabled,

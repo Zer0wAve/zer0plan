@@ -136,10 +136,19 @@ for (const file of files) {
         [...aifb],
         `${file}: Google/AI 池不一致`
     );
-    assert.ok(
-        !aifb.includes(TAG_NICHE) || aifb.indexOf(TAG_NICHE) > aifb.indexOf(TAG_US),
-        `${file}: 未测节点不应排在已测节点前`
-    );
+    const rated = render(file, [mk(TAG_SG), mk(TAG_NICHE)], { browse: "tagss" });
+    for (const name of ["AI服务", "谷歌服务", "tagss浏览"]) {
+        assert.ok(!reachableLeaves(rated, name).has(TAG_NICHE), `${file}: ${name} 可达高倍率`);
+    }
+    const high = group(rated, "tagss高倍率");
+    assert.equal(high.type, "select");
+    assert.equal(high.url, undefined);
+    assert.deepEqual([...high.proxies], [TAG_NICHE]);
+    assert.ok(!group(rated, "tagss专线").proxies.includes(TAG_NICHE));
+    assert.ok(group(rated, "选择代理").proxies.includes("tagss高倍率"));
+    const onlyHigh = render(file, [mk(TAG_NICHE)], { browse: "tagss" });
+    assert.deepEqual([...group(onlyHigh, "AI故障转移").proxies], ["REJECT"]);
+    assert.ok(!onlyHigh["proxy-groups"].some((g) => ["tagss浏览", "tagss专线"].includes(g.name)));
 
     // ── 普通用途保留：LXY 仍在 proxies 与普通组；tagss 不进任何普通自动组 ──────────
     for (const n of [BAD_LXY, SAFE_LXY_US, TAG_SG, TAG_NICHE, TAG_JP_TOR]) {
@@ -180,7 +189,7 @@ for (const file of files) {
     const tagssSel = group(config, "tagss专线");
     assert.equal(tagssSel.type, "select", `${file}: tagss专线 必须是 select`);
     assert.ok(tagssSel.url === undefined, `${file}: tagss专线 不应有健康检查 url`);
-    for (const n of [TAG_SG, TAG_US, TAG_NICHE, TAG_HK, TAG_JP_TOR, TAG_DE]) {
+    for (const n of [TAG_SG, TAG_US, TAG_HK, TAG_JP_TOR, TAG_DE]) {
         assert.ok(tagssSel.proxies.includes(n), `${file}: tagss专线 缺少 ${n}`);
     }
     assert.ok(

@@ -14,8 +14,7 @@ export const LOW_COST_NODE_MATCHER = createCaseInsensitiveNodeMatcher(
 /**
  * tagss 专线池：只供 AI/Google/Discord 三组使用，不进普通地区组、选择代理、Video、
  * Telegram —— 月流量 250G 要省着给 Google / AI 套餐（账号封锁与风控原因，LXY 多数
- * 出口已不可用于 Google）。节点由 SubStore `tagss` 订阅打前缀 `TAG-`，且该订阅只保留
- * 1x 倍率节点。
+ * 出口已不可用于 Google）。SubStore 保留全量节点并打 `TAG-` 前缀；自动池只允许 1x。
  */
 export const TAGSS_NODE_PREFIX = "TAG-";
 
@@ -123,6 +122,7 @@ export const PROXY_GROUPS = {
     // tagss 专线手选组：给「偶尔切到指定地区购物」用（日本/韩国/港台/澳新/东南亚/欧洲
     // 等小众地区都在这里），不进任何自动池，避免误耗 250G 专线流量。
     TAGSS_SELECT: "tagss专线",
+    TAGSS_HIGH_RATE: "tagss高倍率",
     // 浏览缺省自动组（fallback，纯 tagss）：`browse=tagss` 的产品把它放在 选择代理 首位，
     // 让未命中规则的网页默认吃 tagss 而不是良云。手选仍走 `tagss专线`。
     TAGSS_BROWSE: "tagss浏览",

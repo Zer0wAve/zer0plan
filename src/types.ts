@@ -203,6 +203,7 @@ export interface BuildBaseListsInput {
     regexFilter: boolean;
     /** 是否存在 tagss 节点（决定 选择代理 是否挂 tagss专线 入口）。 */
     hasTagss: boolean;
+    hasTagssHighRate: boolean;
     /** 是否存在可用的 `tagss浏览` 组（browse=tagss 且 tagss 池非空）。 */
     hasTagssBrowse: boolean;
 }
@@ -219,6 +220,7 @@ export interface BuildProxyGroupsInput {
     landingNodes: ProxyNode[];
     /** tagss 专线节点（前缀 TAG-），只进 AI/Google 池与 Discord 队尾。 */
     tagssNodes: ProxyNode[];
+    tagssHighRateMembers: string[];
     /** tagss 专线池（按实测名次排序，已排除排除节点）。 */
     tagssOrdered: string[];
     /** tagss 浏览池（独立顺序：HK01 → SG03/02/01 → 欧美后排，已排除排除节点）。 */

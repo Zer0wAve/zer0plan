@@ -19,6 +19,7 @@ export function buildBaseLists({
     nonLandingNodes,
     regexFilter,
     hasTagss,
+    hasTagssHighRate,
     hasTagssBrowse,
 }: BuildBaseListsInput): BaseLists {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
@@ -36,6 +37,7 @@ export function buildBaseLists({
         suffixedCountryNames,
         lowCost && PROXY_GROUPS.LOW_COST,
         tagssEntry,
+        hasTagssHighRate && PROXY_GROUPS.TAGSS_HIGH_RATE,
         PROXY_GROUPS.MANUAL,
         "DIRECT"
     );
