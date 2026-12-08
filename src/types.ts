@@ -206,6 +206,8 @@ export interface BuildBaseListsInput {
     hasTagssHighRate: boolean;
     /** 是否存在可用的 `tagss浏览` 组（browse=tagss 且 tagss 池非空）。 */
     hasTagssBrowse: boolean;
+    /** 是否存在 URnetwork 住宅节点（决定 选择代理 是否挂 住宅代理 入口）。 */
+    hasUrnetwork: boolean;
 }
 
 export interface BuildProxyGroupsInput {
@@ -229,6 +231,10 @@ export interface BuildProxyGroupsInput {
     browseTagss: boolean;
     /** `下载专用` 组成员（纯 LXY；空则不生成该组）。 */
     downloadMembers: string[];
+    /** URnetwork 住宅节点名（前缀 UR-），只进 `住宅代理` 手选组。 */
+    urnetworkMembers: string[];
+    /** `住宅入口` 组成员：链式 UR 节点的 dialer-proxy 指向它（LXY 美国节点优先）。 */
+    urnetworkEntryMembers: string[];
     defaultProxies: string[];
     defaultProxiesDirect: string[];
     defaultSelector: string[];

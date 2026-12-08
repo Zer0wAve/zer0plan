@@ -149,6 +149,8 @@ const PURPOSE_RANK: Record<string, number> = {
     [PROXY_GROUPS.LANDING]: 15,
     [PROXY_GROUPS.TAGSS_SELECT]: 16,
     [PROXY_GROUPS.TAGSS_HIGH_RATE]: 17,
+    [PROXY_GROUPS.URNETWORK_SELECT]: 18,
+    [PROXY_GROUPS.URNETWORK_ENTRY]: 19,
     [PROXY_GROUPS.VIDEO]: 20,
     [PROXY_GROUPS.DOWNLOAD]: 21,
     [PROXY_GROUPS.AI_SERVICE]: 30,
@@ -195,6 +197,8 @@ export function buildProxyGroups({
     tagssBrowseOrdered,
     browseTagss,
     downloadMembers,
+    urnetworkMembers,
+    urnetworkEntryMembers,
     defaultProxies,
     defaultProxiesDirect,
     defaultSelector,
@@ -616,6 +620,26 @@ export function buildProxyGroups({
                   icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
                   type: "select",
                   proxies: tagssHighRateMembers,
+              }
+            : null,
+        // 15d. 住宅入口 + 住宅代理 (conditional, select)：URnetwork 免费版美国家宽出口。
+        //      出口 IP 会随提供商下线而变，所以只手选、无健康检查、**不进任何自动池**。
+        //      `住宅入口` 是链式 UR 节点（dialer-proxy）的首跳：国内直连 UR 边缘时通时断，
+        //      经 LXY 美国节点做首跳实测稳定且出口不变（2026-12-08 隔离实例验证）。
+        urnetworkMembers.length > 0
+            ? {
+                  name: PROXY_GROUPS.URNETWORK_ENTRY,
+                  icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+                  type: "select",
+                  proxies: urnetworkEntryMembers.length > 0 ? urnetworkEntryMembers : ["DIRECT"],
+              }
+            : null,
+        urnetworkMembers.length > 0
+            ? {
+                  name: PROXY_GROUPS.URNETWORK_SELECT,
+                  icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+                  type: "select",
+                  proxies: urnetworkMembers,
               }
             : null,
         // 16. E-Hentai

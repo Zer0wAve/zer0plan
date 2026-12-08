@@ -34,6 +34,7 @@ import {
     parseLowCost,
     parseNodesByLanding,
     partitionTagssNodes,
+    partitionUrnetworkNodes,
 } from "./node_parser";
 import { buildRules } from "./rules";
 import { isLxyQuarantined, lxyRank } from "./lxy_health";
@@ -80,8 +81,12 @@ function main(config: ClashConfig): ClashConfig {
     if (!config.proxies || !Array.isArray(config.proxies)) {
         throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
     }
-    // 先隔离 TagSS，再按标签分手选组；只有原先获准的 1x 标签能进入自动池。
-    const { tagssNodes: allTagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
+    // 先摘 URnetwork 住宅节点（只在手选组出现），再隔离 TagSS，再按标签分手选组；
+    // 只有原先获准的 1x 标签能进入自动池。
+    const { urnetworkNodes, regularNodes: withoutUrnetwork } = partitionUrnetworkNodes(
+        config.proxies
+    );
+    const { tagssNodes: allTagssNodes, regularNodes } = partitionTagssNodes(withoutUrnetwork);
     const isHighRate = (name: string) => Number(/丨(\d+(?:\.\d+)?)x\s/u.exec(name)?.[1]) > 1;
     const tagssNodes = allTagssNodes.filter(({ name }) => !isHighRate(name));
     const tagssAutoNodes = tagssNodes.filter(({ name }) => name.includes("丨1x "));
@@ -108,6 +113,17 @@ function main(config: ClashConfig): ClashConfig {
     const tagssBrowseOrdered = buildTagssBrowsePool(tagssAutoNodes);
     const tagssBrowseEnabled = browseTagss && tagssBrowseOrdered.length > 0;
     const downloadMembers = buildDownloadMembers(effectiveNodes);
+    // 住宅代理手选组成员 = 全部 UR- 节点（链式版与直连版都在，由用户手选）。
+    const urnetworkMembers = [
+        ...new Set(
+            urnetworkNodes.map((node) => node.name).filter((name): name is string => Boolean(name))
+        ),
+    ];
+    // 住宅入口 = 链式 UR 节点的首跳候选：只收 LXY 美国节点（到美国出口最短），按现有名次排。
+    const urnetworkEntryMembers = eligibleNodes
+        .filter((node) => /^LXY-.*美国/u.test(node.name || ""))
+        .map((node) => node.name)
+        .filter((name): name is string => Boolean(name));
 
     const {
         defaultProxies,
@@ -124,6 +140,7 @@ function main(config: ClashConfig): ClashConfig {
         hasTagss: tagssNodes.length > 0,
         hasTagssHighRate: tagssHighRateMembers.length > 0,
         hasTagssBrowse: tagssBrowseEnabled,
+        hasUrnetwork: urnetworkMembers.length > 0,
     });
 
     const proxyGroups = buildProxyGroups({
@@ -142,6 +159,8 @@ function main(config: ClashConfig): ClashConfig {
         tagssBrowseOrdered,
         browseTagss: tagssBrowseEnabled,
         downloadMembers,
+        urnetworkMembers,
+        urnetworkEntryMembers,
         defaultProxies,
         defaultProxiesDirect,
         defaultSelector,

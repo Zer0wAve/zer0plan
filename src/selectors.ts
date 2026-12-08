@@ -21,6 +21,7 @@ export function buildBaseLists({
     hasTagss,
     hasTagssHighRate,
     hasTagssBrowse,
+    hasUrnetwork,
 }: BuildBaseListsInput): BaseLists {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
     const lowCost = lowCostNodes.length > 0;
@@ -28,6 +29,8 @@ export function buildBaseLists({
     const tagssEntry = hasTagss ? [PROXY_GROUPS.TAGSS_SELECT] : [];
     // 浏览缺省：browse=tagss 的产品把纯 tagss 自动组放到首位（手选仍可用 tagss专线）。
     const tagssBrowseEntry = hasTagssBrowse ? [PROXY_GROUPS.TAGSS_BROWSE] : [];
+    // 住宅代理 手选组入口：只在有 UR 节点时挂进 选择代理；它不是任何自动组的成员。
+    const urnetworkEntry = hasUrnetwork ? [PROXY_GROUPS.URNETWORK_SELECT] : [];
 
     const defaultSelector = buildList(
         ...tagssBrowseEntry,
@@ -38,6 +41,7 @@ export function buildBaseLists({
         lowCost && PROXY_GROUPS.LOW_COST,
         tagssEntry,
         hasTagssHighRate && PROXY_GROUPS.TAGSS_HIGH_RATE,
+        ...urnetworkEntry,
         PROXY_GROUPS.MANUAL,
         "DIRECT"
     );

@@ -1,4 +1,9 @@
-import { LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, countriesMeta } from "./constants";
+import {
+    LOW_COST_NODE_MATCHER,
+    TAGSS_NODE_PREFIX,
+    URNETWORK_NODE_PREFIX,
+    countriesMeta,
+} from "./constants";
 import type { ProxyNode } from "./types";
 
 const COUNTRY_REGEX_MAP = Object.fromEntries(
@@ -29,6 +34,30 @@ export function parseLowCost(nodes: ProxyNode[]): ProxyNode[] {
  */
 export function isTagssNode(node?: ProxyNode | null): boolean {
     return Boolean(node && node.name && node.name.startsWith(TAGSS_NODE_PREFIX));
+}
+
+/**
+ * URnetwork 住宅代理节点（前缀 UR-）：在 main() 入口与 tagss 一样先摘出，不进地区/bkup/低倍率/
+ * 自动池。只做手选组。出口会随提供商下线而变，所以绝不能出现在任何自动组里。
+ */
+export function isUrnetworkNode(node?: ProxyNode | null): boolean {
+    return Boolean(node && node.name && node.name.startsWith(URNETWORK_NODE_PREFIX));
+}
+
+export function partitionUrnetworkNodes(nodes: ProxyNode[]): {
+    urnetworkNodes: ProxyNode[];
+    regularNodes: ProxyNode[];
+} {
+    const urnetworkNodes: ProxyNode[] = [];
+    const regularNodes: ProxyNode[] = [];
+    for (const node of nodes || []) {
+        if (isUrnetworkNode(node)) {
+            urnetworkNodes.push(node);
+        } else {
+            regularNodes.push(node);
+        }
+    }
+    return { urnetworkNodes, regularNodes };
 }
 
 export function partitionTagssNodes(nodes: ProxyNode[]): {

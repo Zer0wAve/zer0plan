@@ -18,6 +18,14 @@ export const LOW_COST_NODE_MATCHER = createCaseInsensitiveNodeMatcher(
  */
 export const TAGSS_NODE_PREFIX = "TAG-";
 
+/**
+ * URnetwork 住宅代理节点（前缀 UR-）：免费版美国家宽出口，出口 IP 会随提供商下线而变。
+ * 只做一个手选组挂在 选择代理 下；**不进任何自动池**（AI/Google/浏览/故障转移/Telegram/
+ * 地区/低倍率/下载），否则出口一变，对出口敏感的服务会被静默换到另一条未知家宽。
+ * 节点凭据只存 SubStore（私有后端），本仓只放前缀逻辑。
+ */
+export const URNETWORK_NODE_PREFIX = "UR-";
+
 /** tagss 内部实测优先顺序：fallback 只取第一个健康节点，顺序即体验。 */
 export const TAGSS_MEASURED_ORDER: readonly string[] = [
     // 2026-12-03 隔离实测（每节点 3 轮 generate_204 + notebooklm 干净度）：
@@ -123,6 +131,10 @@ export const PROXY_GROUPS = {
     // 等小众地区都在这里），不进任何自动池，避免误耗 250G 专线流量。
     TAGSS_SELECT: "tagss专线",
     TAGSS_HIGH_RATE: "tagss高倍率",
+    // URnetwork 住宅代理手选组（select，无健康检查）：只手动选，不进任何自动池。
+    URNETWORK_SELECT: "住宅代理",
+    // 链式 UR 节点的首跳（select）：UR 出口节点的 dialer-proxy 指向它。
+    URNETWORK_ENTRY: "住宅入口",
     // 浏览缺省自动组（fallback，纯 tagss）：`browse=tagss` 的产品把它放在 选择代理 首位，
     // 让未命中规则的网页默认吃 tagss 而不是良云。手选仍走 `tagss专线`。
     TAGSS_BROWSE: "tagss浏览",

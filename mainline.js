@@ -73,7 +73,7 @@ https://github.com/powerfullz/override-rules
   });
 
   // src/constants.ts
-  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, TAGSS_BROWSE_MEASURED_ORDER, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
+  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, URNETWORK_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, TAGSS_BROWSE_MEASURED_ORDER, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
   var init_constants = __esm({
     "src/constants.ts"() {
       "use strict";
@@ -86,6 +86,7 @@ https://github.com/powerfullz/override-rules
         String.raw`0\.[0-5]|低倍率|省流|实验性`
       );
       TAGSS_NODE_PREFIX = "TAG-";
+      URNETWORK_NODE_PREFIX = "UR-";
       TAGSS_MEASURED_ORDER = [
         // 2026-12-03 隔离实测（每节点 3 轮 generate_204 + notebooklm 干净度）：
         // 新加坡 03/02/01 全通且最低延迟（315/364/564ms，SG 出口，notebooklm 301 正常）
@@ -168,6 +169,10 @@ https://github.com/powerfullz/override-rules
         // 等小众地区都在这里），不进任何自动池，避免误耗 250G 专线流量。
         TAGSS_SELECT: "tagss专线",
         TAGSS_HIGH_RATE: "tagss高倍率",
+        // URnetwork 住宅代理手选组（select，无健康检查）：只手动选，不进任何自动池。
+        URNETWORK_SELECT: "住宅代理",
+        // 链式 UR 节点的首跳（select）：UR 出口节点的 dialer-proxy 指向它。
+        URNETWORK_ENTRY: "住宅入口",
         // 浏览缺省自动组（fallback，纯 tagss）：`browse=tagss` 的产品把它放在 选择代理 首位，
         // 让未命中规则的网页默认吃 tagss 而不是良云。手选仍走 `tagss专线`。
         TAGSS_BROWSE: "tagss浏览",
@@ -562,6 +567,8 @@ https://github.com/powerfullz/override-rules
     tagssBrowseOrdered,
     browseTagss,
     downloadMembers,
+    urnetworkMembers,
+    urnetworkEntryMembers,
     defaultProxies,
     defaultProxiesDirect,
     defaultSelector,
@@ -882,6 +889,22 @@ https://github.com/powerfullz/override-rules
         type: "select",
         proxies: tagssHighRateMembers
       } : null,
+      // 15d. 住宅入口 + 住宅代理 (conditional, select)：URnetwork 免费版美国家宽出口。
+      //      出口 IP 会随提供商下线而变，所以只手选、无健康检查、**不进任何自动池**。
+      //      `住宅入口` 是链式 UR 节点（dialer-proxy）的首跳：国内直连 UR 边缘时通时断，
+      //      经 LXY 美国节点做首跳实测稳定且出口不变（2026-12-08 隔离实例验证）。
+      urnetworkMembers.length > 0 ? {
+        name: PROXY_GROUPS.URNETWORK_ENTRY,
+        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+        type: "select",
+        proxies: urnetworkEntryMembers.length > 0 ? urnetworkEntryMembers : ["DIRECT"]
+      } : null,
+      urnetworkMembers.length > 0 ? {
+        name: PROXY_GROUPS.URNETWORK_SELECT,
+        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
+        type: "select",
+        proxies: urnetworkMembers
+      } : null,
       // 16. E-Hentai
       {
         name: PROXY_GROUPS.EHENTAI,
@@ -961,6 +984,8 @@ https://github.com/powerfullz/override-rules
         [PROXY_GROUPS.LANDING]: 15,
         [PROXY_GROUPS.TAGSS_SELECT]: 16,
         [PROXY_GROUPS.TAGSS_HIGH_RATE]: 17,
+        [PROXY_GROUPS.URNETWORK_SELECT]: 18,
+        [PROXY_GROUPS.URNETWORK_ENTRY]: 19,
         [PROXY_GROUPS.VIDEO]: 20,
         [PROXY_GROUPS.DOWNLOAD]: 21,
         [PROXY_GROUPS.AI_SERVICE]: 30,
@@ -987,6 +1012,21 @@ https://github.com/powerfullz/override-rules
   }
   function isTagssNode(node) {
     return Boolean(node && node.name && node.name.startsWith(TAGSS_NODE_PREFIX));
+  }
+  function isUrnetworkNode(node) {
+    return Boolean(node && node.name && node.name.startsWith(URNETWORK_NODE_PREFIX));
+  }
+  function partitionUrnetworkNodes(nodes) {
+    const urnetworkNodes = [];
+    const regularNodes = [];
+    for (const node of nodes || []) {
+      if (isUrnetworkNode(node)) {
+        urnetworkNodes.push(node);
+      } else {
+        regularNodes.push(node);
+      }
+    }
+    return { urnetworkNodes, regularNodes };
   }
   function partitionTagssNodes(nodes) {
     const tagssNodes = [];
@@ -1402,12 +1442,14 @@ https://github.com/powerfullz/override-rules
     regexFilter,
     hasTagss,
     hasTagssHighRate,
-    hasTagssBrowse
+    hasTagssBrowse,
+    hasUrnetwork
   }) {
     const suffixedCountryNames = countryNames.map((c) => c + NODE_SUFFIX);
     const lowCost = lowCostNodes.length > 0;
     const tagssEntry = hasTagss ? [PROXY_GROUPS.TAGSS_SELECT] : [];
     const tagssBrowseEntry = hasTagssBrowse ? [PROXY_GROUPS.TAGSS_BROWSE] : [];
+    const urnetworkEntry = hasUrnetwork ? [PROXY_GROUPS.URNETWORK_SELECT] : [];
     const defaultSelector = buildList(
       ...tagssBrowseEntry,
       PROXY_GROUPS.FALLBACK,
@@ -1417,6 +1459,7 @@ https://github.com/powerfullz/override-rules
       lowCost && PROXY_GROUPS.LOW_COST,
       tagssEntry,
       hasTagssHighRate && PROXY_GROUPS.TAGSS_HIGH_RATE,
+      ...urnetworkEntry,
       PROXY_GROUPS.MANUAL,
       "DIRECT"
     );
@@ -1502,7 +1545,10 @@ https://github.com/powerfullz/override-rules
         if (!config.proxies || !Array.isArray(config.proxies)) {
           throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
         }
-        const { tagssNodes: allTagssNodes, regularNodes } = partitionTagssNodes(config.proxies);
+        const { urnetworkNodes, regularNodes: withoutUrnetwork } = partitionUrnetworkNodes(
+          config.proxies
+        );
+        const { tagssNodes: allTagssNodes, regularNodes } = partitionTagssNodes(withoutUrnetwork);
         const isHighRate = (name) => Number(/丨(\d+(?:\.\d+)?)x\s/u.exec(name)?.[1]) > 1;
         const tagssNodes = allTagssNodes.filter(({ name }) => !isHighRate(name));
         const tagssAutoNodes = tagssNodes.filter(({ name }) => name.includes("丨1x "));
@@ -1522,6 +1568,12 @@ https://github.com/powerfullz/override-rules
         const tagssBrowseOrdered = buildTagssBrowsePool(tagssAutoNodes);
         const tagssBrowseEnabled = browseTagss && tagssBrowseOrdered.length > 0;
         const downloadMembers = buildDownloadMembers(effectiveNodes);
+        const urnetworkMembers = [
+          ...new Set(
+            urnetworkNodes.map((node) => node.name).filter((name) => Boolean(name))
+          )
+        ];
+        const urnetworkEntryMembers = eligibleNodes.filter((node) => /^LXY-.*美国/u.test(node.name || "")).map((node) => node.name).filter((name) => Boolean(name));
         const {
           defaultProxies,
           defaultProxiesDirect,
@@ -1536,7 +1588,8 @@ https://github.com/powerfullz/override-rules
           regexFilter,
           hasTagss: tagssNodes.length > 0,
           hasTagssHighRate: tagssHighRateMembers.length > 0,
-          hasTagssBrowse: tagssBrowseEnabled
+          hasTagssBrowse: tagssBrowseEnabled,
+          hasUrnetwork: urnetworkMembers.length > 0
         });
         const proxyGroups = buildProxyGroups({
           regexFilter,
@@ -1554,6 +1607,8 @@ https://github.com/powerfullz/override-rules
           tagssBrowseOrdered,
           browseTagss: tagssBrowseEnabled,
           downloadMembers,
+          urnetworkMembers,
+          urnetworkEntryMembers,
           defaultProxies,
           defaultProxiesDirect,
           defaultSelector,
