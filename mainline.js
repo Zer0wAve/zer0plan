@@ -1113,12 +1113,14 @@ https://github.com/powerfullz/override-rules
   function buildRules({
     processRulesEnabled,
     countryNames,
-    downloadGroup
+    downloadGroup,
+    desktopTagssBrowse
   }) {
     const acgripCountry = ACGRIP_COUNTRIES.find((c) => countryNames.includes(c));
     const rules = baseRules(
       acgripCountry ? `${acgripCountry}${NODE_SUFFIX}` : void 0,
-      downloadGroup
+      downloadGroup,
+      desktopTagssBrowse
     );
     return processRulesEnabled ? [...processDirectRules, ...rules] : rules;
   }
@@ -1128,7 +1130,7 @@ https://github.com/powerfullz/override-rules
       "use strict";
       init_constants();
       ACGRIP_COUNTRIES = ["香港", "台湾", "新加坡", "美国"];
-      baseRules = (acgripGroup, downloadGroup) => [
+      baseRules = (acgripGroup, downloadGroup, desktopTagssBrowse) => [
         // acgrip 直连 5–35s 常超时，必须走代理；但它不能共用 zer0proxy 的目标组：
         // 那是 选择代理，Windows 上前者默认指向 低倍率节点（url-test，含日本实验性节点），
         // 竞速到日本出口就整站 403（实测日本节点根域/forum.php/帖子页全 403，
@@ -1137,6 +1139,9 @@ https://github.com/powerfullz/override-rules
         // Explicit proxy exceptions take precedence over broad direct domains.
         `RULE-SET,zer0proxy,${PROXY_GROUPS.SELECT}`,
         `RULE-SET,zer0direct,DIRECT`,
+        // The Windows browser reaches this host directly after its normal Cloudflare check;
+        // the TagSS browsing exit receives a hard block. Leave other devices and hosts alone.
+        ...desktopTagssBrowse ? ["DOMAIN,wows-numbers.com,DIRECT"] : [],
         // 批量下载主机 → 下载专用（纯 LXY，不含 tagss）。放在 GEOSITE,github 与
         // StaticResources 之前：objects.githubusercontent.com 等会被这些宽泛规则先接走。
         // 组不存在（订阅里没有 LXY 节点）时不生成，避免引用缺失组导致配置致命错误。
@@ -1634,7 +1639,8 @@ https://github.com/powerfullz/override-rules
         const finalRules = buildRules({
           processRulesEnabled,
           countryNames,
-          downloadGroup: downloadMembers.length > 0 ? PROXY_GROUPS.DOWNLOAD : void 0
+          downloadGroup: downloadMembers.length > 0 ? PROXY_GROUPS.DOWNLOAD : void 0,
+          desktopTagssBrowse: processRulesEnabled && browseTagss
         });
         return {
           ...fullConfig && {
