@@ -71,13 +71,14 @@ export const TAGSS_EXCLUDED_NODES: readonly string[] = [
 
 /**
  * tagss **浏览池**独立优先顺序：浏览要低延迟网页体验，与 AI/Google 的账号安全口径不同。
- * 2026-12-04 实测（Wikipedia TTFB，串行 13 次全通）：香港 01 339ms 最佳 → 新加坡 03
- * 370ms → 02/01；欧美随后。这里只在 AI 实测名单前补香港 01，其余沿用原实测序，
- * 因此不会把 HK01 移进 AI/Google/Discord，也不把日本（Tor 段）等排除节点放进自动池。
+ * 只收通过普通网页与组探针的代表线路；不要用历史流量或 AI 排名补未验候选。
+ * 低延迟香港、新加坡优先，台湾保留作异地备份；手选池与 AI/Google 不变。
  */
 export const TAGSS_BROWSE_MEASURED_ORDER: readonly string[] = [
     "TAG-🇭🇰 香港 01丨1x HK",
-    ...TAGSS_MEASURED_ORDER,
+    "TAG-🇸🇬 新加坡 01丨1x SG",
+    "TAG-🇹🇼 台湾 01丨1x TW",
+    "TAG-🇭🇰 香港 02丨1x HK",
 ];
 
 /**

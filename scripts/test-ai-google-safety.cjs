@@ -136,7 +136,7 @@ for (const file of files) {
         [...aifb],
         `${file}: Google/AI 池不一致`
     );
-    const rated = render(file, [mk(TAG_SG), mk(TAG_NICHE)], { browse: "tagss" });
+    const rated = render(file, [mk(TAG_HK), mk(TAG_SG), mk(TAG_NICHE)], { browse: "tagss" });
     for (const name of ["AI服务", "谷歌服务", "tagss浏览"]) {
         assert.ok(!reachableLeaves(rated, name).has(TAG_NICHE), `${file}: ${name} 可达高倍率`);
     }

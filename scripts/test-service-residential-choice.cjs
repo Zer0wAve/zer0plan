@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const ur = 'UR-家宽-直连';
-const tag = 'TAG-🇸🇬 新加坡 03丨1x SG';
+const tag = 'TAG-🇸🇬 新加坡 01丨1x SG';
 for (const file of ['mainline.js', 'mainline.min.js']) {
     const code = fs.readFileSync(file, 'utf8');
     for (const browse of [undefined, 'tagss']) {

@@ -13,7 +13,7 @@ SNAP = 'src/lxy-health.json'
 FILES = (SNAP, 'mainline.js', 'mainline.min.js')
 RAW = 'https://raw.githubusercontent.com/Zer0wAve/zer0plan/'
 SUBSTORE = 'https://substore.littlebear.pw'
-CONSUMERS = ('desktop_noflw', 'stash_noflw', 'stash_noflw_ld')
+CONSUMERS = ('desktop_noflw', 'SparkleNoflw', 'stash_noflw', 'stash_noflw_ld')
 PENDING = HOME / '.hermes/state/lxy-node-health-pending.json'
 PROXY = 'http://127.0.0.1:15406'
 
@@ -64,12 +64,12 @@ def validate(c, snapshot):
     assert 'DOMAIN-SUFFIX,gstatic.com,谷歌服务' in c['rules']
 
 
-def render(js, proxies, process=True, mobile=False):
+def render(js, proxies, process=True, mobile=False, personal=False):
     code = ("const fs=require('fs'),vm=require('vm');const c=vm.createContext({$arguments:"
-            "{process:process.argv[2],telegram:process.argv[3]}});"
+            "{process:process.argv[2],telegram:process.argv[3],browse:process.argv[4]}});"
             "vm.runInContext(fs.readFileSync(process.argv[1],'utf8'),c);"
             "process.stdout.write(JSON.stringify(c.main({proxies:JSON.parse(fs.readFileSync(0,'utf8'))})));" )
-    p = subprocess.run(['node','-e',code,str(js),str(process).lower(),'manual' if mobile else ''],
+    p = subprocess.run(['node','-e',code,str(js),str(process).lower(),'manual' if mobile else '', 'tagss' if personal else ''],
                        input=json.dumps(proxies), capture_output=True, text=True, check=True, timeout=25)
     return json.loads(p.stdout)
 
@@ -85,15 +85,14 @@ def verify_cloud(sha, snapshot):
         js=Path(tmp)/'override.js'; js.write_bytes(expected)
         for f in CONSUMERS:
             endpoint=SUBSTORE+key+'/api/file/'+f
-            try:
-                content=fetch(endpoint+'?cachebust='+str(time.time_ns()))
-            except RuntimeError:
-                content=fetch(endpoint)
+            mobile = f.startswith('stash_')
+            content = fetch(endpoint)
             c=yaml.safe_load(content)
             validate(c,snapshot)
-            # The iOS YAML overlay appends Homesweethome after JS has generated its pools.
-            inputs = [node for node in c['proxies'] if f == 'desktop_noflw' or node['name'] != 'Homesweethome']
-            want = groups(render(js,inputs,process=f=='desktop_noflw',mobile=f!='desktop_noflw'))
+            # The iOS overlay appends Homesweethome after JS. Personal URLs serve the
+            # NAS snapshot; never add a query parameter that switches to live rendering.
+            inputs = [node for node in c['proxies'] if not mobile or node['name'] != 'Homesweethome']
+            want = groups(render(js,inputs,process=not mobile,mobile=mobile,personal=f!='desktop_noflw'))
             got = groups(c)
             for group in ('手动选择','故障转移','LXY待复测','Video','Telegram','Google故障转移','AI故障转移','tagss专线'):
                 if got.get(group, {}).get('proxies', []) != want.get(group, {}).get('proxies', []):

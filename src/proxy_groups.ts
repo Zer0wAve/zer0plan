@@ -95,12 +95,13 @@ export function buildTagssPool(tagssNodes: ProxyNode[]): string[] {
 }
 
 /**
- * tagss **浏览**池：独立顺序（香港 01 首位 → 新加坡 03/02/01 原序 → 欧美后排），
- * 只用于 `tagss浏览` 组；AI/Google/Discord 继续用 buildTagssPool 的旧口径。
+ * tagss 浏览池：只收通过浏览验证的名单，不用未验证节点补位。
+ * AI/Google 继续使用独立口径；Discord 随日常选择代理。
  */
 export function buildTagssBrowsePool(tagssNodes: ProxyNode[]): string[] {
-    const ordered = orderTagssByMeasured(tagssNodes, TAGSS_BROWSE_MEASURED_ORDER);
-    return ordered.length ? ordered.slice(0, TAGSS_MAX_MEMBERS) : [];
+    const available = new Set(tagssNodes.map((n) => n.name));
+    const excluded = new Set(TAGSS_EXCLUDED_NODES);
+    return TAGSS_BROWSE_MEASURED_ORDER.filter((name) => available.has(name) && !excluded.has(name));
 }
 
 // Low-rate outlets that reached both YouTube and the download probe, followed by normal LXY.

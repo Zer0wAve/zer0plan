@@ -128,7 +128,9 @@ https://github.com/powerfullz/override-rules
       ];
       TAGSS_BROWSE_MEASURED_ORDER = [
         "TAG-🇭🇰 香港 01丨1x HK",
-        ...TAGSS_MEASURED_ORDER
+        "TAG-🇸🇬 新加坡 01丨1x SG",
+        "TAG-🇹🇼 台湾 01丨1x TW",
+        "TAG-🇭🇰 香港 02丨1x HK"
       ];
       DOWNLOAD_HOSTS = [
         // GitHub：release 资源 / LFS / tarball（网页浏览仍走 GEOSITE,github）
@@ -535,8 +537,9 @@ https://github.com/powerfullz/override-rules
     return buildTagssOrdered(tagssNodes, TAGSS_MAX_MEMBERS);
   }
   function buildTagssBrowsePool(tagssNodes) {
-    const ordered = orderTagssByMeasured(tagssNodes, TAGSS_BROWSE_MEASURED_ORDER);
-    return ordered.length ? ordered.slice(0, TAGSS_MAX_MEMBERS) : [];
+    const available = new Set(tagssNodes.map((n) => n.name));
+    const excluded = new Set(TAGSS_EXCLUDED_NODES);
+    return TAGSS_BROWSE_MEASURED_ORDER.filter((name) => available.has(name) && !excluded.has(name));
   }
   function buildDownloadMembers(nodes) {
     return nodes.filter((node) => !/bkup/i.test(node.name || "")).map((node) => node.name).filter(isNotNull).filter((name) => name.startsWith("LXY-")).sort(

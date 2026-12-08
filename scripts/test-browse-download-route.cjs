@@ -182,17 +182,8 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         tagssBrowse.proxies.every((n) => n.startsWith("TAG-")),
         `${file}: tagss浏览 混入非 tagss`
     );
-    // 独立浏览池：HK01 首位 → SG03/02/01 原序 → 欧美后排；日本/德国仍排除。
-    assert.equal(tagssBrowse.proxies[0], TAG_HK01, `${file}: tagss浏览 首位不是香港 01`);
-    assert.deepEqual(
-        [...tagssBrowse.proxies.slice(0, 4)],
-        [TAG_HK01, TAG_SG, TAG_SG02, TAG_SG01],
-        `${file}: tagss浏览 前四名不是 HK01→SG03/02/01`
-    );
-    assert.ok(
-        tagssBrowse.proxies.indexOf(TAG_US) > tagssBrowse.proxies.indexOf(TAG_SG01),
-        `${file}: 欧美节点没有排在亚洲实测节点之后`
-    );
+    assert.deepEqual([...tagssBrowse.proxies], [TAG_HK01, TAG_SG01]);
+    assert.ok(group(browse, "tagss专线").proxies.includes(TAG_US));
     assert.ok(
         !tagssBrowse.proxies.includes(TAG_TOR) && !tagssBrowse.proxies.includes(TAG_DE),
         `${file}: tagss浏览 含排除节点`
