@@ -182,7 +182,7 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         tagssBrowse.proxies.every((n) => n.startsWith("TAG-")),
         `${file}: tagss浏览 混入非 tagss`
     );
-    assert.deepEqual([...tagssBrowse.proxies], [TAG_HK01, TAG_SG01]);
+    assert.deepEqual([...tagssBrowse.proxies], [TAG_HK01, TAG_SG, TAG_SG02, TAG_SG01]);
     assert.ok(group(browse, "tagss专线").proxies.includes(TAG_US));
     assert.ok(
         !tagssBrowse.proxies.includes(TAG_TOR) && !tagssBrowse.proxies.includes(TAG_DE),

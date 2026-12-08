@@ -76,9 +76,19 @@ export const TAGSS_EXCLUDED_NODES: readonly string[] = [
  */
 export const TAGSS_BROWSE_MEASURED_ORDER: readonly string[] = [
     "TAG-🇭🇰 香港 01丨1x HK",
+    "TAG-🇭🇰 香港家宽 01丨1x HK",
+    "TAG-🇸🇬 新加坡 03丨1x SG",
+    "TAG-🇸🇬 新加坡 02丨1x SG",
     "TAG-🇸🇬 新加坡 01丨1x SG",
+    "TAG-🇹🇼 台湾 03丨1x TW",
+    "TAG-🇹🇼 台湾 02丨1x TW",
     "TAG-🇹🇼 台湾 01丨1x TW",
+    "TAG-🇭🇰 香港 03丨1x HK",
+    "TAG-🇭🇰 香港家宽 03丨1x HK",
     "TAG-🇭🇰 香港 02丨1x HK",
+    "TAG-🇭🇰 香港家宽 02丨1x HK",
+    "TAG-🇺🇸 美国-纽约 01丨1x US",
+    "TAG-🇺🇸 美国-纽约 02丨1x US",
 ];
 
 /**
