@@ -6,7 +6,8 @@ for (const file of ['mainline.js', 'mainline.min.js']) {
     for (const [args, expected] of [
         [{ process: 'true', browse: 'tagss' }, true],
         [{ process: 'true' }, false],
-        [{ browse: 'tagss' }, false],
+        [{ process: 'false', browse: 'tagss', telegram: 'manual' }, true],
+        [{ browse: 'tagss' }, true],
         [{}, false],
     ]) {
         const ctx = vm.createContext({ $arguments: args });
@@ -19,4 +20,4 @@ for (const file of ['mainline.js', 'mainline.min.js']) {
         }
     }
 }
-console.log('PASS: exact-host WoWS Numbers direct routing only in desktop TagSS profiles');
+console.log('PASS: exact-host WoWS Numbers direct routing in Windows and Stash TagSS profiles only');

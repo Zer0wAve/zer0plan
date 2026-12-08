@@ -189,7 +189,7 @@ function main(config: ClashConfig): ClashConfig {
         processRulesEnabled,
         countryNames,
         downloadGroup: downloadMembers.length > 0 ? PROXY_GROUPS.DOWNLOAD : undefined,
-        desktopTagssBrowse: processRulesEnabled && browseTagss,
+        browseTagss,
     });
 
     return {
