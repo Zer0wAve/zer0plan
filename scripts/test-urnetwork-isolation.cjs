@@ -12,7 +12,9 @@ for (const p of real) for (const k of Object.keys(p)) if (/password|uuid|auth|ps
 
 const urChain = { name: "UR-家宽-链式", type: "http", server: "x.invalid", port: 1, tls: true, "dialer-proxy": "住宅入口" };
 const urDirect = { name: "UR-家宽-直连", type: "http", server: "x.invalid", port: 1, tls: true };
-const inputs = [...real, urChain, urDirect];
+// 生产 mihomo 配置本身已含 UR- 节点；先剔掉再喂这两条受控样本，
+// 否则断言「输出里恰好 2 条 UR-」会因为重复样本恒假（2026-12-09 实测 4 条）。
+const inputs = [...real.filter((p) => !String(p.name).startsWith("UR-")), urChain, urDirect];
 
 const code = fs.readFileSync("mainline.js", "utf8");
 function render(args) {

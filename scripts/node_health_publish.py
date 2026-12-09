@@ -152,4 +152,10 @@ def publish(snapshot, report=False):
                 print('verified cloud publication',sha[:7])
         finally:
             (work/'node_modules').unlink(missing_ok=True)
-            git(REPO,'worktree','remove',str(work))
+            # worktree 里写了 snapshot、跑了 build，必然是 dirty 的；不带 --force 的 remove
+            # 会以 128 失败，把 finally 里的异常盖掉真正原因（2026-12-09 实测：真实错误是
+            # 某个 test-*.cjs 失败，报出来的却是「git worktree returned 128」）。
+            try:
+                git(REPO,'worktree','remove','--force',str(work))
+            except RuntimeError:
+                git(REPO,'worktree','prune')
