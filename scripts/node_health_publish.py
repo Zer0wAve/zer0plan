@@ -151,8 +151,14 @@ def publish(snapshot, report=False):
             git(work,'push','origin','HEAD:refs/heads/main',network=True)
             atomic_json(PENDING,{'sha':sha,'snapshot':snapshot})
             # FF only if still on the task's intact main branch and no one has started edits.
+            # 本地 main 若带着未推送的提交，FF 必然失败（2026-12-10 实测：把本地修复提交
+            # rebase 前，push 与云端回读都成功了，却被这一步 128 打断）。云端发布才是权威，
+            # 本地副本没跟上只影响下次构建基线，不该让整轮判失败。
             if git(REPO,'branch','--show-current') == 'main' and not git(REPO,'status','--porcelain'):
-                git(REPO,'merge','--ff-only',sha)
+                try:
+                    git(REPO,'merge','--ff-only',sha)
+                except RuntimeError:
+                    pass
             verify_cloud(sha,snapshot)
             PENDING.unlink()
             if report:
