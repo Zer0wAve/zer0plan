@@ -7,8 +7,7 @@ const ACGRIP_COUNTRIES = ["香港", "台湾", "新加坡", "美国"];
 
 const baseRules = (
     acgripGroup: string | undefined,
-    downloadGroup: string | undefined,
-    browseTagss: boolean
+    downloadGroup: string | undefined
 ): string[] => [
     // acgrip 直连 5–35s 常超时，必须走代理；但它不能共用 zer0proxy 的目标组：
     // 那是 选择代理，Windows 上前者默认指向 低倍率节点（url-test，含日本实验性节点），
@@ -18,10 +17,6 @@ const baseRules = (
     // Explicit proxy exceptions take precedence over broad direct domains.
     `RULE-SET,zer0proxy,${PROXY_GROUPS.SELECT}`,
     `RULE-SET,zer0direct,DIRECT`,
-    // The Windows and mobile browsers reach WoWS Numbers (including regional subdomains
-    // such as asia.wows-numbers.com) directly after its normal Cloudflare check;
-    // the TagSS browsing exit receives a hard block.
-    ...(browseTagss ? ["DOMAIN-SUFFIX,wows-numbers.com,DIRECT"] : []),
     // 批量下载主机 → 下载专用（纯 LXY，不含 tagss）。放在 GEOSITE,github 与
     // StaticResources 之前：objects.githubusercontent.com 等会被这些宽泛规则先接走。
     // 组不存在（订阅里没有 LXY 节点）时不生成，避免引用缺失组导致配置致命错误。
@@ -116,21 +111,18 @@ export function buildRules({
     processRulesEnabled,
     countryNames,
     downloadGroup,
-    browseTagss,
 }: {
     processRulesEnabled: boolean;
     countryNames: string[];
     /** `下载专用` 组名；订阅里没有 LXY 节点时为空。 */
     downloadGroup?: string;
-    browseTagss: boolean;
 }): string[] {
     const acgripCountry = ACGRIP_COUNTRIES.find((c) => countryNames.includes(c));
     // 没有任何可用的港/台/新/美地区组时，不生成 acgrip 规则（宁可走 zer0proxy 的口子，
     // 也不要引用一个不存在的组把整份配置打成致命错误）。
     const rules = baseRules(
         acgripCountry ? `${acgripCountry}${NODE_SUFFIX}` : undefined,
-        downloadGroup,
-        browseTagss
+        downloadGroup
     );
 
     // QUIC 不再屏蔽（2026-11-04 用户要求删除）。历史上这里会在规则最前面插入

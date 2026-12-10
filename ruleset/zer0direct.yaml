@@ -53,3 +53,5 @@ payload:
   - '+.cloudflare-ech.com'
   - '+.ubits.club'
   - '+.tsinghua.edu.cn'
+  # WoWS Numbers（主域及 asia/na 等区服子域）：机房代理出口均被 CF 硬拦，直连可正常过质询
+  - '+.wows-numbers.com'
