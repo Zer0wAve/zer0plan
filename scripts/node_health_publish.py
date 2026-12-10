@@ -30,14 +30,19 @@ def git(cwd, *args, network=False):
 
 
 def fetch(url):
+    # 2026-12-10 实测：单轮里连续拉十几个云端文件时，本机直连与 mihomo 出口都会偶发
+    # TLS unexpected-eof（curl 35），同一 URL 隔几秒再拉就正常。逐轮重试，别把网络抖动
+    # 当成「云端没生效」。
     last = 0
-    for proxy in (None, PROXY):
-        route = ['--noproxy','*'] if proxy is None else ['--noproxy','','-x',proxy]
-        p = subprocess.run(['curl','-q',*route,'-fsS','--max-time','18',url],
-                           capture_output=True, timeout=20)
-        if p.returncode == 0 and p.stdout:
-            return p.stdout
-        last = p.returncode
+    for attempt in range(3):
+        for proxy in (None, PROXY):
+            route = ['--noproxy','*'] if proxy is None else ['--noproxy','','-x',proxy]
+            p = subprocess.run(['curl','-q',*route,'-fsS','--max-time','18',url],
+                               capture_output=True, timeout=20)
+            if p.returncode == 0 and p.stdout:
+                return p.stdout
+            last = p.returncode
+        time.sleep(2)
     raise RuntimeError(f'cloud fetch {url.rsplit("/",1)[-1].split("?")[0]} returned {last}; readback pending')
 
 
