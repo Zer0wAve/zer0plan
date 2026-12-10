@@ -131,10 +131,17 @@ def publish(snapshot, report=False):
         git(REPO,'worktree','add','--detach',str(work),remote)
         try:
             (work/'node_modules').symlink_to(REPO/'node_modules',target_is_directory=True)
-            atomic_json(work/SNAP,snapshot)
+            # 先验代码、后落数据：test-urnetwork-isolation.cjs 里有一条反证断言，拿
+            # git show HEAD:mainline.js 当基线比对「无 UR 输入时组成员不变」。mainline.js
+            # 把评级表内联进去了，所以若先把新评级写进去再跑，任何合法的降级/恢复都会让
+            # 组成员变化，被这条断言判成失败（2026-12-10 实测：10 个节点新降级→Telegram/
+            # Video/下载专用换人）。这里保持代码测试跑在 HEAD 原样状态上（此时两版同数据，
+            # 断言真正只盯代码），新评级数据随后由 validate(render(...), snapshot) 验收。
             for command in (['npm','run','build'],['npm','run','lint'],
                             *(['node',str(s)] for s in sorted((work/'scripts').glob('test-*.cjs')))):
                 subprocess.run(command,cwd=work,check=True,capture_output=True,timeout=65)
+            atomic_json(work/SNAP,snapshot)
+            subprocess.run(['npm','run','build'],cwd=work,check=True,capture_output=True,timeout=65)
             raw=yaml.safe_load((MIHOMO/'config.yaml').read_text())['proxies']
             validate(render(work/'mainline.min.js',raw),snapshot)
             git(work,'diff','--check')
