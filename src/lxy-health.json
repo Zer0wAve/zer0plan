@@ -8,5 +8,15 @@
   "LXY-🇭🇰香港专线05|BGP|住宅IP": "degraded",
   "LXY-🇭🇰香港高速01|BGP|CMCU": "degraded",
   "LXY-🇭🇰香港高速02|BGP|CMCU": "degraded",
-  "LXY-🇯🇵日本高速01|CTCU|0.5x": "degraded"
+  "LXY-🇯🇵日本高速01|CTCU|0.5x": "degraded",
+  "LXY-🇯🇵日本高速02|CTCU|0.5x": "degraded",
+  "LXY-🇯🇵日本高速06|BGP|CTCU": "degraded",
+  "LXY-🇯🇵日本高速07|BGP|CTCU": "degraded",
+  "LXY-🇯🇵日本高速08|BGP|CTCU": "degraded",
+  "LXY-🇯🇵日本高速09|BGP|CTCU": "degraded",
+  "LXY-🇸🇬新加坡专线01|BGP|流媒体": "degraded",
+  "LXY-🇸🇬新加坡专线02|BGP|流媒体": "degraded",
+  "LXY-🇸🇬新加坡专线03|BGP|流媒体": "degraded",
+  "LXY-🇸🇬新加坡专线04|BGP|流媒体": "degraded",
+  "LXY-🇸🇬新加坡高速06|BGP|CTCU": "degraded"
 }
