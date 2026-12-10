@@ -28,7 +28,6 @@ export default [
             "mainline.min.js",
             "dist/**",
             "backup/**",
-            "nas-compose/**",
             "ruleset/**",
         ],
     },
