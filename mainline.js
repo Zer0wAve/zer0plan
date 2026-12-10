@@ -1153,9 +1153,10 @@ https://github.com/powerfullz/override-rules
         // Explicit proxy exceptions take precedence over broad direct domains.
         `RULE-SET,zer0proxy,${PROXY_GROUPS.SELECT}`,
         `RULE-SET,zer0direct,DIRECT`,
-        // The Windows browser reaches this host directly after its normal Cloudflare check;
-        // the TagSS browsing exit receives a hard block. Leave other devices and hosts alone.
-        ...browseTagss ? ["DOMAIN,wows-numbers.com,DIRECT"] : [],
+        // The Windows and mobile browsers reach WoWS Numbers (including regional subdomains
+        // such as asia.wows-numbers.com) directly after its normal Cloudflare check;
+        // the TagSS browsing exit receives a hard block.
+        ...browseTagss ? ["DOMAIN-SUFFIX,wows-numbers.com,DIRECT"] : [],
         // 批量下载主机 → 下载专用（纯 LXY，不含 tagss）。放在 GEOSITE,github 与
         // StaticResources 之前：objects.githubusercontent.com 等会被这些宽泛规则先接走。
         // 组不存在（订阅里没有 LXY 节点）时不生成，避免引用缺失组导致配置致命错误。

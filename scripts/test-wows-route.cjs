@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const rule = 'DOMAIN,wows-numbers.com,DIRECT';
+const rule = 'DOMAIN-SUFFIX,wows-numbers.com,DIRECT';
 for (const file of ['mainline.js', 'mainline.min.js']) {
     for (const [args, expected] of [
         [{ process: 'true', browse: 'tagss' }, true],
