@@ -18,5 +18,7 @@
   "LXY-🇸🇬新加坡专线02|BGP|流媒体": "degraded",
   "LXY-🇸🇬新加坡专线03|BGP|流媒体": "degraded",
   "LXY-🇸🇬新加坡专线04|BGP|流媒体": "degraded",
-  "LXY-🇸🇬新加坡高速06|BGP|CTCU": "degraded"
+  "LXY-🇸🇬新加坡高速06|BGP|CTCU": "degraded",
+  "LXY-🇸🇬新加坡高速07|BGP|CTCU": "degraded",
+  "LXY-🇸🇬新加坡高速08|BGP|CTCU": "degraded"
 }
