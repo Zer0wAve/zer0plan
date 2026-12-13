@@ -340,8 +340,10 @@ https://github.com/powerfullz/override-rules
   var init_lxy_health = __esm({
     "src/lxy-health.json"() {
       lxy_health_default = {
-        "LXY-🇨🇳台湾专线01|BGP|流媒体": "degraded",
-        "LXY-🇬🇧英国伦敦01|CTCU|0.1x": "degraded",
+        "LXY-🇨🇳台湾专线01|BGP|流媒体": "quarantined",
+        "LXY-🇬🇧英国伦敦01|CTCU|0.1x": "quarantined",
+        "LXY-🇬🇧英国伦敦01|流媒体|0.1x": "healthy",
+        "LXY-🇬🇧英国伦敦02|CTCU|0.1x": "healthy",
         "LXY-🇭🇰香港专线01|BGP|住宅IP": "degraded",
         "LXY-🇭🇰香港专线02|BGP|住宅IP": "degraded",
         "LXY-🇭🇰香港专线03|BGP|住宅IP": "degraded",
@@ -361,7 +363,12 @@ https://github.com/powerfullz/override-rules
         "LXY-🇸🇬新加坡专线04|BGP|流媒体": "degraded",
         "LXY-🇸🇬新加坡高速06|BGP|CTCU": "degraded",
         "LXY-🇸🇬新加坡高速07|BGP|CTCU": "degraded",
-        "LXY-🇸🇬新加坡高速08|BGP|CTCU": "degraded"
+        "LXY-🇸🇬新加坡高速08|BGP|CTCU": "degraded",
+        "LXY-🇺🇸美国高速01|CTCU|0.1x": "degraded",
+        "LXY-🇺🇸美国高速02|CTCU|0.1x": "degraded",
+        "LXY-🇺🇸美国高速03|CTCU|0.1x": "degraded",
+        "LXY-🇺🇸美国高速04|CTCU|0.1x": "degraded",
+        "LXY-🇺🇸美国高速05|CTCU|0.1x": "degraded"
       };
     }
   });
