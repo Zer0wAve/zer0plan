@@ -22,11 +22,20 @@ def git(cwd, *args, network=False):
     command = ['git', '-C', str(cwd)]
     if network:
         command += ['-c', f'http.proxy={PROXY}']
-    result = subprocess.run([*command, *args], check=False, capture_output=True, text=True, timeout=40,
-                            env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
-    if result.returncode:
-        raise RuntimeError(f'git {args[0]} returned {result.returncode}; publishing stopped')
-    return result.stdout.strip()
+    # 2026-12-12 实测：深夜 `git fetch` 偶发 128（包一层代理出口抖动），当场把整轮发布打断，
+    # 云端评级没更新也没留 pending。网络型操作（ls-remote/fetch/push）都是幂等的，逐轮重试；
+    # 本地操作保持单次，真失败要立刻暴露。
+    attempts = 3 if network else 1
+    code = None
+    for attempt in range(attempts):
+        result = subprocess.run([*command, *args], check=False, capture_output=True, text=True, timeout=40,
+                                env={**os.environ, 'GIT_TERMINAL_PROMPT': '0'})
+        code = result.returncode
+        if not code:
+            return result.stdout.strip()
+        if attempt + 1 < attempts:
+            time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f'git {args[0]} returned {code} after {attempts} attempt(s); publishing stopped')
 
 
 def fetch(url):
