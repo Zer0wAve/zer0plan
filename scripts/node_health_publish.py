@@ -8,19 +8,22 @@ import time
 import yaml
 from node_health import HOME, MIHOMO, SCRATCH, atomic_json
 
-REPO = HOME / 'workspace/substore-override'
+REPO = Path(os.environ.get('LXY_REPO', str(HOME / 'workspace/substore-override')))
 SNAP = 'src/lxy-health.json'
 FILES = (SNAP, 'mainline.js', 'mainline.min.js')
 RAW = 'https://raw.githubusercontent.com/Zer0wAve/zer0plan/'
 SUBSTORE = 'https://substore.littlebear.pw'
 CONSUMERS = ('desktop_noflw', 'SparkleNoflw', 'stash_noflw', 'stash_noflw_ld')
-PENDING = HOME / '.hermes/state/lxy-node-health-pending.json'
-PROXY = 'http://127.0.0.1:15406'
+PENDING = Path(os.environ.get('LXY_PENDING', str(HOME / '.hermes/state/lxy-node-health-pending.json')))
+PROXY = os.environ.get('LXY_PROXY', 'http://127.0.0.1:15406')
+BACKEND_PATH_FILE = Path(os.environ.get('LXY_BACKEND_PATH_FILE', str(HOME / '.hermes/secrets/substore-backend-path.txt')))
+MIHOMO_CONFIG = Path(os.environ.get('LXY_MIHOMO_CONFIG', str(MIHOMO / 'config.yaml')))
+SCRATCH_DIR = Path(os.environ.get('LXY_SCRATCH', str(SCRATCH)))
 
 
 def git(cwd, *args, network=False):
     command = ['git', '-C', str(cwd)]
-    if network:
+    if network and PROXY:
         command += ['-c', f'http.proxy={PROXY}']
     # 2026-12-12 实测：深夜 `git fetch` 偶发 128（包一层代理出口抖动），当场把整轮发布打断，
     # 云端评级没更新也没留 pending。网络型操作（ls-remote/fetch/push）都是幂等的，逐轮重试；
@@ -43,8 +46,9 @@ def fetch(url):
     # TLS unexpected-eof（curl 35），同一 URL 隔几秒再拉就正常。逐轮重试，别把网络抖动
     # 当成「云端没生效」。
     last = 0
+    routes = (None, PROXY) if PROXY else (None,)
     for attempt in range(3):
-        for proxy in (None, PROXY):
+        for proxy in routes:
             route = ['--noproxy','*'] if proxy is None else ['--noproxy','','-x',proxy]
             p = subprocess.run(['curl','-q',*route,'-fsS','--max-time','18',url],
                                capture_output=True, timeout=20)
@@ -94,8 +98,8 @@ def verify_cloud(sha, snapshot):
         raise RuntimeError('authoritative commit bytes disagree')
     if fetch(RAW+'main/mainline.min.js') != expected:
         raise RuntimeError('GitHub Raw main has not propagated; cloud readback pending')
-    key = (HOME/'.hermes/secrets/substore-backend-path.txt').read_text().strip()
-    with tempfile.TemporaryDirectory(dir=SCRATCH,prefix='lxy-check-') as tmp:
+    key = BACKEND_PATH_FILE.read_text().strip()
+    with tempfile.TemporaryDirectory(dir=SCRATCH_DIR,prefix='lxy-check-') as tmp:
         js=Path(tmp)/'override.js'; js.write_bytes(expected)
         for f in CONSUMERS:
             endpoint=SUBSTORE+key+'/api/file/'+f
@@ -140,7 +144,7 @@ def publish(snapshot, report=False):
         if report:
             print('cloud grades unchanged')
         return
-    with tempfile.TemporaryDirectory(dir=SCRATCH,prefix='lxy-publish-') as tmp:
+    with tempfile.TemporaryDirectory(dir=SCRATCH_DIR,prefix='lxy-publish-') as tmp:
         work=Path(tmp)/'work'
         git(REPO,'worktree','add','--detach',str(work),remote)
         try:
@@ -156,7 +160,7 @@ def publish(snapshot, report=False):
                 subprocess.run(command,cwd=work,check=True,capture_output=True,timeout=65)
             atomic_json(work/SNAP,snapshot)
             subprocess.run(['npm','run','build'],cwd=work,check=True,capture_output=True,timeout=65)
-            raw=yaml.safe_load((MIHOMO/'config.yaml').read_text())['proxies']
+            raw=yaml.safe_load(MIHOMO_CONFIG.read_text())['proxies']
             validate(render(work/'mainline.min.js',raw),snapshot)
             git(work,'diff','--check')
             git(work,'add','--',*FILES)
