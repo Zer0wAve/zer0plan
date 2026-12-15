@@ -47,7 +47,9 @@ for (const args of [{}, { process: "true" }, { process: "true", browse: "tagss" 
     assert(!entry.some(isUr), "`住宅入口` does not contain a UR- node (no self-loop)");
     const sel = byName["选择代理"].proxies || [];
     assert(sel.includes("住宅代理"), "`选择代理` has the `住宅代理` entry");
-    assert(sel[0] === (args.browse === "tagss" ? "tagss浏览" : "故障转移"), `\`选择代理\` first entry unchanged (${sel[0]})`);
+    // An outage profile has no TAG source at all; browse opt-in cannot create a missing pool.
+    const hasTagssInput = real.some((p) => p.name.startsWith("TAG-"));
+    assert(sel[0] === (args.browse === "tagss" && hasTagssInput ? "tagss浏览" : "故障转移"), `\`选择代理\` first entry unchanged (${sel[0]})`);
     assert(!sel.some(isUr), "`选择代理` lists the GROUP, never a bare UR- node");
 
     // THE invariant: no automatic / default pool contains a UR- node or the 住宅 groups
