@@ -13,7 +13,7 @@ SNAP = 'src/lxy-health.json'
 FILES = (SNAP, 'mainline.js', 'mainline.min.js')
 RAW = 'https://raw.githubusercontent.com/Zer0wAve/zer0plan/'
 SUBSTORE = 'https://substore.littlebear.pw'
-CONSUMERS = ('desktop_noflw', 'SparkleNoflw', 'stash_noflw', 'stash_noflw_ld')
+CONSUMERS = ('desktop_noflw', 'SparkleNoflw', 'stash_noflw', 'stash_noflw_ld', 'Stash_LXY_LDfree')
 PENDING = Path(os.environ.get('LXY_PENDING', str(HOME / '.hermes/state/lxy-node-health-pending.json')))
 PROXY = os.environ.get('LXY_PROXY', 'http://127.0.0.1:15406')
 BACKEND_PATH_FILE = Path(os.environ.get('LXY_BACKEND_PATH_FILE', str(HOME / '.hermes/secrets/substore-backend-path.txt')))
@@ -78,7 +78,11 @@ def validate(c, snapshot):
     for key in ('Video','Telegram'):
         assert all(name.startswith('LXY-') for name in gs[key]['proxies'])
     for key in ('Google故障转移','AI故障转移'):
-        assert all(name.startswith('TAG-') for name in gs[key]['proxies'])
+        members = gs[key]['proxies']
+        if any(name.startswith('TAG-') for name in raw):
+            assert members and all(name.startswith('TAG-') for name in members)
+        else:
+            assert members == ['REJECT']  # explicit outage mode must remain fail-closed
     assert 'DOMAIN-SUFFIX,gstatic.com,谷歌服务' in c['rules']
 
 
@@ -103,7 +107,7 @@ def verify_cloud(sha, snapshot):
         js=Path(tmp)/'override.js'; js.write_bytes(expected)
         for f in CONSUMERS:
             endpoint=SUBSTORE+key+'/api/file/'+f
-            mobile = f.startswith('stash_')
+            mobile = f.startswith('stash_') or f == 'Stash_LXY_LDfree'
             content = fetch(endpoint)
             c=yaml.safe_load(content)
             validate(c,snapshot)
