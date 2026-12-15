@@ -1539,6 +1539,7 @@ https://github.com/powerfullz/override-rules
   var require_main = __commonJS({
     "src/main.ts"() {
       init_constants();
+      init_utils();
       init_args();
       init_proxy_groups();
       init_node_parser();
@@ -1578,6 +1579,10 @@ https://github.com/powerfullz/override-rules
         } = buildFeatureFlags(rawArgs);
         if (!config.proxies || !Array.isArray(config.proxies)) {
           throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
+        }
+        const noTagss = parseBool(rawArgs.notagss);
+        if (noTagss) {
+          config.proxies = config.proxies.filter((node) => !node.name.startsWith("TAG-"));
         }
         const { urnetworkNodes, regularNodes: withoutUrnetwork } = partitionUrnetworkNodes(
           config.proxies
@@ -1650,6 +1655,13 @@ https://github.com/powerfullz/override-rules
           frontProxySelector,
           telegramManual
         });
+        if (noTagss && urnetworkMembers.length > 0) {
+          for (const group of proxyGroups) {
+            if ([PROXY_GROUPS.AI_SERVICE, PROXY_GROUPS.GOOGLE].includes(group.name)) {
+              group.proxies?.push(PROXY_GROUPS.URNETWORK_SELECT);
+            }
+          }
+        }
         if (quarantined.length) {
           proxyGroups.push({
             name: "LXY待复测",

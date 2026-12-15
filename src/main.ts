@@ -20,6 +20,7 @@ https://github.com/powerfullz/override-rules
 */
 
 import { CDN_URL, PROXY_GROUPS } from "./constants";
+import { parseBool } from "./utils";
 import { buildFeatureFlags } from "./args";
 import {
     buildDownloadMembers,
@@ -80,6 +81,11 @@ function main(config: ClashConfig): ClashConfig {
 
     if (!config.proxies || !Array.isArray(config.proxies)) {
         throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
+    }
+    // Explicit per-product outage switch; upstream sources remain intact for rollback.
+    const noTagss = parseBool(rawArgs.notagss);
+    if (noTagss) {
+        config.proxies = config.proxies.filter((node) => !node.name.startsWith("TAG-"));
     }
     // 先摘 URnetwork 住宅节点（只在手选组出现），再隔离 TagSS，再按标签分手选组；
     // 只有原先获准的 1x 标签能进入自动池。
@@ -169,6 +175,14 @@ function main(config: ClashConfig): ClashConfig {
         telegramManual,
     });
 
+    // Outage mode keeps Google/AI fail-closed by default; residential remains manual only.
+    if (noTagss && urnetworkMembers.length > 0) {
+        for (const group of proxyGroups) {
+            if ([PROXY_GROUPS.AI_SERVICE, PROXY_GROUPS.GOOGLE].includes(group.name as typeof PROXY_GROUPS.AI_SERVICE)) {
+                group.proxies?.push(PROXY_GROUPS.URNETWORK_SELECT);
+            }
+        }
+    }
     if (quarantined.length) {
         proxyGroups.push({
             name: "LXY待复测",

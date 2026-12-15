@@ -12,6 +12,8 @@ export interface ScriptArgs {
     telegram?: string;
     /** `browse=tagss`：未命中规则的网页默认走 `tagss浏览`（纯 tagss 自动组）。 */
     browse?: string;
+    /** Explicit outage mode: remove TAG- nodes without changing other profiles. */
+    notagss?: string;
 }
 
 export type GroupType = 0 | 1 | 2;
