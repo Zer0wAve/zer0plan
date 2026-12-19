@@ -636,6 +636,7 @@ https://github.com/powerfullz/override-rules
         return ea - eb;
       });
     })();
+    const tagssServiceChoice = browseTagss && tagssSelectMembers.length > 0 ? [PROXY_GROUPS.TAGSS_SELECT] : [];
     const telegramPreferredCountries = ["新加坡", "日本", "香港", "美国", "台湾"];
     const TELEGRAM_MEASURED_ORDER = [
       // 2026-11-28 全池实测（每节点 6 轮）：以下 20 个节点 6/6 全通，按中位延迟升序。
@@ -770,7 +771,7 @@ https://github.com/powerfullz/override-rules
         name: PROXY_GROUPS.AI_SERVICE,
         icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png`,
         type: "select",
-        proxies: [PROXY_GROUPS.AI_FALLBACK, ...aiSafeMembers, ...serviceResidentialChoice]
+        proxies: [PROXY_GROUPS.AI_FALLBACK, ...aiSafeMembers, ...tagssServiceChoice, ...serviceResidentialChoice]
       },
       // 6. Telegram：独立 fallback 组。以 Telegram Bot API 本身作为健康检查目标，
       //    第一次实际连接失败即触发复检；保持 fallback 而非 url-test，避免稳定时主动换节点。
@@ -827,7 +828,7 @@ https://github.com/powerfullz/override-rules
         type: "select",
         // tagss 全缺时 tagssPool = [REJECT]，此时直接 REJECT，不再挂 Google故障转移 入口
         // （fallback 里只有 REJECT 没有意义，且会多一层嵌套）。
-        proxies: googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...serviceResidentialChoice] : [REJECT_TARGET]
+        proxies: googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...tagssServiceChoice, ...serviceResidentialChoice] : [REJECT_TARGET]
       },
       // 11. 微软服务
       {

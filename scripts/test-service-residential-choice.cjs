@@ -15,6 +15,14 @@ for (const file of ['mainline.js', 'mainline.min.js']) {
                 assert.equal(groups.get(name).proxies[0], fallback);
                 assert.equal(groups.get(name).proxies.includes('住宅代理'), Boolean(browse && withUr), `${file}: ${name} explicit choice`);
                 assert.deepEqual([...groups.get(fallback).proxies], [tag]);
+                assert.equal(
+                    groups.get(name).proxies.includes('tagss专线'),
+                    Boolean(browse && groups.has('tagss专线')),
+                    `${file}: ${name} tagss专线 entry presence`
+                );
+                if (browse && groups.get(name).proxies.includes('住宅代理')) {
+                    assert.ok(groups.get(name).proxies.indexOf('tagss专线') < groups.get(name).proxies.indexOf('住宅代理'), `${file}: ${name} tagss专线 must precede 住宅代理`);
+                }
             }
             if (browse && withUr) {
                 const names = [...groups.keys()];

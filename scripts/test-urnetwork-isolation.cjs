@@ -75,12 +75,13 @@ for (const args of [{}, { process: "true" }, { process: "true", browse: "tagss" 
     assert(tg && !/^选择代理$|^bkup$/.test(tg.proxies[0]), "Telegram guard: first member is still a concrete node");
 }
 
-// Negative: without UR nodes, only the personal display order may differ.
+// Negative: without UR nodes, only the personal display order may differ, plus the
+// explicit `tagss专线` choice inside 谷歌服务 / AI服务 (browse=tagss products only).
 const code0 = require("node:child_process").execSync("git show HEAD:mainline.js", { cwd: process.cwd(), maxBuffer: 1 << 28 }).toString();
 function renderWith(src, nodes, args) { const c = { console, $arguments: args }; vm.createContext(c); vm.runInContext(src, c); return c.main({ proxies: nodes, "proxy-groups": [], rules: [] }); }
 for (const args of [{}, { process: "true", browse: "tagss" }]) {
     const a = renderWith(code, real, args), b = renderWith(code0, real, args);
-    const render = (definitions) => definitions.map(x => ({ ...x, proxies: x.proxies.filter(n => n !== 'tagss浏览') })).filter(x => x.name !== 'tagss浏览');
+    const render = (definitions) => definitions.map(x => ({ ...x, proxies: x.proxies.filter(n => n !== 'tagss浏览' && !(args.browse && n === 'tagss专线' && ['谷歌服务', 'AI服务'].includes(x.name))) })).filter(x => x.name !== 'tagss浏览');
     const normalize = (g) => args.browse ? render(g).sort((x, y) => x.name.localeCompare(y.name)).map(x => x.name === "GLOBAL" ? { ...x, proxies: [...x.proxies].sort() } : x) : g;
     const ga = normalize(a["proxy-groups"]), gb = normalize(b["proxy-groups"]);
     assert(JSON.stringify(ga) === JSON.stringify(gb), `no-UR input: group membership unchanged args=${JSON.stringify(args)}`);

@@ -251,6 +251,13 @@ export function buildProxyGroups({
             });
     })();
 
+    // AI服务 / 谷歌服务 的手选入口（用户 2026-12-19 要求）：在默认故障转移之外，
+    // 直接挂 `tagss专线` 手选组，切小众地区时不用绕到「选择代理」改全局出口。
+    // 仅 browse=tagss 的个人产物、且本端有 tagss 节点时才有；该组是 select、无健康检查，
+    // 成员都是 TAG- 节点，不引入任何 LXY / 地区组路径。
+    const tagssServiceChoice =
+        browseTagss && tagssSelectMembers.length > 0 ? [PROXY_GROUPS.TAGSS_SELECT] : [];
+
     // Telegram 组 = fallback，成员是具体 LXY 节点；无 LXY 时不借用 TagSS。
     // 绝不把 SELECT/竞速组放在首位：select 组永远不会“健康检查失败”，会导致 fallback
     // 永远卡在竞速选出的坏节点上（曾实测卡大半天，Telegram 消息发不出）。
@@ -447,7 +454,7 @@ export function buildProxyGroups({
             name: PROXY_GROUPS.AI_SERVICE,
             icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/ChatGPT.png`,
             type: "select",
-            proxies: [PROXY_GROUPS.AI_FALLBACK, ...aiSafeMembers, ...serviceResidentialChoice],
+            proxies: [PROXY_GROUPS.AI_FALLBACK, ...aiSafeMembers, ...tagssServiceChoice, ...serviceResidentialChoice],
         },
         // 6. Telegram：独立 fallback 组。以 Telegram Bot API 本身作为健康检查目标，
         //    第一次实际连接失败即触发复检；保持 fallback 而非 url-test，避免稳定时主动换节点。
@@ -510,7 +517,7 @@ export function buildProxyGroups({
             // （fallback 里只有 REJECT 没有意义，且会多一层嵌套）。
             proxies:
                 googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET
-                    ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...serviceResidentialChoice]
+                    ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...tagssServiceChoice, ...serviceResidentialChoice]
                     : [REJECT_TARGET],
         },
         // 11. 微软服务

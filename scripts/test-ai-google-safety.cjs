@@ -98,10 +98,11 @@ for (const file of files) {
         );
     }
 
-    // 手选候选只列 tagss 具体节点，不引用任何组（除 AI故障转移）
+    // 手选候选只列 tagss 具体节点，不引用任何组（除 AI故障转移；browse 产物另有 tagss专线 入口）
     const aiService = group(config, "AI服务");
     const groupNames = new Set(config["proxy-groups"].map((g) => g.name));
     assert.equal(aiService.proxies[0], "AI故障转移", `${file}: AI服务 默认入口变了`);
+    assert.equal(aiService.proxies.includes("tagss专线"), false, `${file}: 非 browse 产物不该有 tagss专线 入口`);
     for (const member of aiService.proxies) {
         if (groupNames.has(member)) {
             assert.equal(member, "AI故障转移", `${file}: AI服务 手选候选引用了组 ${member}`);
@@ -206,6 +207,28 @@ for (const file of files) {
         group(config, "选择代理").proxies.includes("tagss专线"),
         `${file}: 选择代理 缺少 tagss专线 入口`
     );
+
+    // ── browse=tagss 个人产物：AI服务 / 谷歌服务 多一个 `tagss专线` 手选入口 ──────────────
+    // 用户偶尔切到小众地区时在这里选；默认入口仍是故障转移，成员不引入 LXY。
+    {
+        const b = render(file, [mk(TAG_HK), mk(TAG_SG), mk(TAG_NICHE)], { browse: "tagss" });
+        assert.equal(group(b, "AI服务").proxies[0], "AI故障转移", `${file}: browse AI服务 默认入口变了`);
+        assert.equal(group(b, "谷歌服务").proxies[0], "Google故障转移", `${file}: browse 谷歌服务 默认入口变了`);
+        for (const name of ["AI服务", "谷歌服务"]) {
+            const p = group(b, name).proxies;
+            assert.ok(p.includes("tagss专线"), `${file}: browse ${name} 缺少 tagss专线 入口`);
+            for (const member of p) {
+                assert.ok(
+                    member.startsWith("TAG-") || ["AI故障转移", "Google故障转移", "tagss专线", "住宅代理"].includes(member),
+                    `${file}: browse ${name} 含非预期成员 ${member}`
+                );
+            }
+        }
+        // 无 tagss 节点时不引用（组本身也不生成）
+        const noTag = render(file, [mk(BAD_LXY)], { browse: "tagss" });
+        assert.ok(!noTag["proxy-groups"].some((g) => g.name === "tagss专线"));
+        assert.ok(!group(noTag, "AI服务").proxies.includes("tagss专线"));
+    }
 
     // ── 场景 2：无 tagss → fail closed ─────────────────────────────────────────
     const noTagss = render(file, [mk(BAD_LXY), mk(SAFE_LXY_US), mk("LXY-🇭🇰香港高速01|BGP|CMCU")]);
