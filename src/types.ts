@@ -14,6 +14,8 @@ export interface ScriptArgs {
     browse?: string;
     /** Explicit outage mode: remove TAG- nodes without changing other profiles. */
     notagss?: string;
+    /** `global=false`：不生成 `GLOBAL` 兜底组（Stash 端用，见 FeatureFlags.includeGlobal）。 */
+    global?: string;
 }
 
 export type GroupType = 0 | 1 | 2;
@@ -30,6 +32,8 @@ export interface FeatureFlags {
     processRulesEnabled: boolean;
     telegramManual: boolean;
     browseTagss: boolean;
+    /** 是否生成 `GLOBAL`（include-all）兜底组；默认 true，Stash 产物传 `global=false` 关掉。 */
+    includeGlobal: boolean;
 }
 
 export interface ProxyNode {

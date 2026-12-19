@@ -286,3 +286,34 @@ console.log(
     "PASS: 方案 A —— AI/Google 纯 tagss（LXY 不可达、无回落）、实测名次排序、排除节点不进池、" +
         "无 tagss fail closed；tagss 不泄漏到地区组/故障转移/Telegram；tagss专线 手选组含全部地区"
 );
+
+// ── `global=false`：不生成 GLOBAL 兜底组（Stash 端用）；默认与 `global=true` 仍生成 ────────
+// 背景：Stash 的 include-all 会把所有顶层节点吸进 GLOBAL，其 dialer-proxy 环路检测会把
+// 「上游组 → 节点 → GLOBAL → 含该节点的组」判成环。GLOBAL 不被任何规则/组引用，去掉无损。
+{
+    const node = mk(TAG_SG);
+    for (const file of files) {
+        const off = render(file, [node], { global: "false" });
+        assert.ok(
+            !off["proxy-groups"].some((g) => g.name === "GLOBAL"),
+            `${file}: global=false 仍生成了 GLOBAL`
+        );
+        assert.ok(
+            !off["proxy-groups"].some((g) => (g.proxies || []).includes("GLOBAL")),
+            `${file}: global=false 后仍有组引用 GLOBAL`
+        );
+        assert.ok(!off.rules.some((r) => r.endsWith(",GLOBAL")), `${file}: global=false 后规则仍引用 GLOBAL`);
+        const on = render(file, [node], { global: "true" });
+        assert.ok(on["proxy-groups"].some((g) => g.name === "GLOBAL"), `${file}: global=true 未生成 GLOBAL`);
+        // 默认（不传）必须仍生成，且其它组/规则与 global=true 完全一致
+        const dflt = render(file, [node]);
+        assert.ok(dflt["proxy-groups"].some((g) => g.name === "GLOBAL"), `${file}: 默认未生成 GLOBAL`);
+        assert.equal(JSON.stringify(dflt), JSON.stringify(on), `${file}: 默认产物与 global=true 不一致`);
+        // 关掉 GLOBAL 后，除 GLOBAL 外其它组与规则不变
+        const { ["proxy-groups"]: pgOn, ...restOn } = on;
+        const { ["proxy-groups"]: pgOff, ...restOff } = off;
+        assert.equal(JSON.stringify(pgOn.filter((g) => g.name !== "GLOBAL")), JSON.stringify(pgOff), `${file}: global=false 改动了其它组`);
+        assert.equal(JSON.stringify(restOn), JSON.stringify(restOff), `${file}: global=false 改动了 rules/dns/其它顶层键`);
+    }
+}
+console.log("PASS: global=false 只移除 GLOBAL 兜底组，其余组/规则/顶层键不变；默认仍生成");

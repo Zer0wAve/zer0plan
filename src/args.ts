@@ -35,6 +35,11 @@ export function buildFeatureFlags(args: ScriptArgs): FeatureFlags {
         telegramManual: String(args.telegram ?? "").toLowerCase() === "manual",
         // 浏览缺省开关：只有显式 `browse=tagss` 才改，默认保持原状（WSL/NAS/公开订阅不受影响）。
         browseTagss: String(args.browse ?? "").toLowerCase() === "tagss",
+        // `GLOBAL` 兜底组开关：默认生成（mihomo/Sparkle 惯例）。传 `global=false` 时不生成——
+        // Stash 的 `include-all` 会把所有顶层节点吸进 GLOBAL，而 Stash 的 dialer-proxy 环路
+        // 检测会把「上游组 → 节点 → GLOBAL → 含该节点的组」判成环（2026-12-19 Stash 实测报
+        // 「loop is detected in dialer-proxy」）。GLOBAL 不被任何规则/组引用，Stash 端去掉无损。
+        includeGlobal: parseBool(args.global, true),
         countryThreshold: parseNumber(args.threshold, 2),
     };
 }

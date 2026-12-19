@@ -77,6 +77,7 @@ function main(config: ClashConfig): ClashConfig {
         processRulesEnabled,
         telegramManual,
         browseTagss,
+        includeGlobal,
     } = buildFeatureFlags(rawArgs);
 
     if (!config.proxies || !Array.isArray(config.proxies)) {
@@ -191,13 +192,16 @@ function main(config: ClashConfig): ClashConfig {
         });
     }
     const globalProxies = proxyGroups.map((item) => String(item.name));
-    proxyGroups.push({
-        name: PROXY_GROUPS.GLOBAL,
-        icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Global.png`,
-        "include-all": true,
-        type: "select",
-        proxies: globalProxies,
-    });
+    // `GLOBAL`（include-all）只给 mihomo/Sparkle；Stash 传 `global=false` 不生成（见 args.ts）。
+    if (includeGlobal) {
+        proxyGroups.push({
+            name: PROXY_GROUPS.GLOBAL,
+            icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Global.png`,
+            "include-all": true,
+            type: "select",
+            proxies: globalProxies,
+        });
+    }
 
     const finalRules = buildRules({
         processRulesEnabled,
