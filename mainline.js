@@ -389,16 +389,20 @@ https://github.com/powerfullz/override-rules
   });
 
   // src/node_policy.ts
+  function isDisabledNode(name) {
+    return DISABLED_NODES.includes(name);
+  }
   function isUnreachableNode(name) {
     return Boolean(name && UNREACHABLE_SET.has(name.trim()));
   }
   function isAiGoogleExcludedNode(name) {
     return Boolean(name && EXCLUDED_SET.has(name.trim()));
   }
-  var AI_GOOGLE_EXCLUDED_NODES, GEOIP_CN_CONFIRMED_NODES, AI_GOOGLE_SYMPTOM_PRECAUTION_NODES, AI_GOOGLE_PREFERRED_NODES, AI_GOOGLE_PREFERRED_NODE_NAMES, UNREACHABLE_NODES, UNREACHABLE_SET, EXCLUDED_SET;
+  var DISABLED_NODES, AI_GOOGLE_EXCLUDED_NODES, GEOIP_CN_CONFIRMED_NODES, AI_GOOGLE_SYMPTOM_PRECAUTION_NODES, AI_GOOGLE_PREFERRED_NODES, AI_GOOGLE_PREFERRED_NODE_NAMES, UNREACHABLE_NODES, UNREACHABLE_SET, EXCLUDED_SET;
   var init_node_policy = __esm({
     "src/node_policy.ts"() {
       "use strict";
+      DISABLED_NODES = ["LXY-🇸🇬新加坡专线01|BGP|流媒体"];
       AI_GOOGLE_EXCLUDED_NODES = [
         {
           name: "LXY-🇺🇸美国01|流媒体|0.1x",
@@ -479,11 +483,6 @@ https://github.com/powerfullz/override-rules
           name: "LXY-🇯🇵日本高速05|BGP|CUCM",
           verification: "anonymous-web-probe-only",
           evidence: "2026-12-22 当前隔离多目标实测（父任务提供）：google generate_204 204、notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com；未验证真实模型出文"
-        },
-        {
-          name: "LXY-🇸🇬新加坡专线01|BGP|流媒体",
-          verification: "real-model-verified",
-          evidence: "2026-11-27 NAS 自动故障转移下 agy-cli/gemini-4-neon HTTP 200 正常出文；notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com"
         }
       ];
       AI_GOOGLE_PREFERRED_NODE_NAMES = AI_GOOGLE_PREFERRED_NODES.map(
@@ -533,7 +532,8 @@ https://github.com/powerfullz/override-rules
     return recent === "quarantined" || recent !== "healthy" && isUnreachableNode(name);
   }
   function lxyRank(name) {
-    return name.startsWith("LXY-") && states[name] === "degraded" ? 1 : 0;
+    if (!name.startsWith("LXY-")) return 0;
+    return states[name] === "healthy" ? 0 : states[name] === "degraded" ? 2 : 1;
   }
   var states;
   var init_lxy_health2 = __esm({
@@ -1583,6 +1583,7 @@ https://github.com/powerfullz/override-rules
       init_node_parser();
       init_rules();
       init_lxy_health2();
+      init_node_policy();
       init_rule_providers();
       init_dns();
       init_tun();
@@ -1619,6 +1620,7 @@ https://github.com/powerfullz/override-rules
         if (!config.proxies || !Array.isArray(config.proxies)) {
           throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
         }
+        config.proxies = config.proxies.filter((node) => !isDisabledNode(node.name));
         const noTagss = parseBool(rawArgs.notagss);
         if (noTagss) {
           config.proxies = config.proxies.filter((node) => !node.name.startsWith("TAG-"));

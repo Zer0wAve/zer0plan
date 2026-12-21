@@ -37,6 +37,10 @@ for (const file of ['mainline.js', 'mainline.min.js']) {
             assert.ok(!members(name).includes(dead), `${name} leaks dead node`);
         }
     }
+    const unknown = 'LXY-🇯🇵日本未测';
+    const ranked = render([unknown, live]);
+    const order = members('故障转移', ranked);
+    assert.ok(order.indexOf(live) < order.indexOf(unknown), 'observed healthy LXY must precede untested LXY');
     assert.deepEqual(members('Video', render([tag])), ['REJECT']);
     assert.deepEqual(members('Telegram', render([tag])), ['REJECT']);
 }

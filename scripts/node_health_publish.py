@@ -79,10 +79,10 @@ def validate(c, snapshot):
         assert all(name.startswith('LXY-') for name in gs[key]['proxies'])
     for key in ('Google故障转移','AI故障转移'):
         members = gs[key]['proxies']
-        if any(name.startswith('TAG-') for name in raw):
-            assert members and all(name.startswith('TAG-') for name in members)
-        else:
-            assert members == ['REJECT']  # explicit outage mode must remain fail-closed
+        allowed = {f'LXY-🇯🇵日本高速0{n}|BGP|CUCM' for n in (2, 3, 5)}
+        assert members and all(name.startswith('TAG-') or name in allowed or name == 'REJECT' for name in members)
+        assert not any(gs[key].get(k) for k in ('include-all', 'include-all-proxies', 'include-all-providers', 'use'))
+    assert 'LXY-🇸🇬新加坡专线01|BGP|流媒体' not in raw
     assert 'DOMAIN-SUFFIX,gstatic.com,谷歌服务' in c['rules']
 
 

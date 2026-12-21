@@ -39,6 +39,7 @@ import {
 } from "./node_parser";
 import { buildRules } from "./rules";
 import { isLxyQuarantined, lxyRank } from "./lxy_health";
+import { isDisabledNode } from "./node_policy";
 import { ruleProviders } from "./rule_providers";
 import { buildDns, snifferConfig } from "./dns";
 import { buildTunConfig } from "./tun";
@@ -83,6 +84,7 @@ function main(config: ClashConfig): ClashConfig {
     if (!config.proxies || !Array.isArray(config.proxies)) {
         throw new Error("[powerfullz 的覆写脚本] 错误：Clash 配置中缺少有效的 proxies 字段");
     }
+    config.proxies = config.proxies.filter((node) => !isDisabledNode(node.name));
     // Explicit per-product outage switch; upstream sources remain intact for rollback.
     const noTagss = parseBool(rawArgs.notagss);
     if (noTagss) {

@@ -24,7 +24,7 @@ BATCH = 6
 # A control is only kept as a sanity anchor while it can still reach both fixed
 # targets; the ranked pool's head can go stale (dead nodes keep their names), so
 # walk far enough down the pool to find a live one before failing closed.
-CONTROL_CANDIDATES = 8
+CONTROL_CANDIDATES = 2
 # 2026-12-07: cp.cloudflare.com 开始对本批 LXY 出口的 HEAD 请求返回 403（生产 mihomo
 # 同一出口也一样），原先以它为首要探测点会把整轮判成控制失败。改用与 proxy-line-evaluation
 # 一致的标准 captive-portal 端点 gstatic/generate_204；第二个点保留 Apple 以保持双源独立。
@@ -61,6 +61,11 @@ def classify(status, tunnel, expected):
     if status not in (0, expected) or tunnel not in (0, 200):
         raise ProbeBlocked(f'unexpected HTTP status {status}/{tunnel}')
     return status == expected and tunnel == 200
+
+
+def observation(checks, durations):
+    """A responsive but slow outlet is degraded, never mislabeled wholly dead."""
+    return [*checks, all(checks) and max(durations, default=0) <= 3.0]
 
 
 def evidence(old, identity, checks, now):
@@ -133,15 +138,18 @@ def sample(nodes, batch, controls, dns, on_network=lambda: None):
             with opener.open(req, timeout=2) as response:
                 return response.read()
         previous = 0.0
+        last_duration = 0.0
         def check(target):
-            nonlocal previous
+            nonlocal previous, last_duration
             time.sleep(max(0, GAP - (time.monotonic() - previous)))
             previous = time.monotonic()
             url, expected = target
             out = subprocess.run(['curl','-q','--noproxy','','-x',f'http://127.0.0.1:{port}',
-                '--head','--silent','--connect-timeout','5','--max-time','8','--output','/dev/null',
-                '--write-out','%{http_code} %{http_connect}',url], capture_output=True, text=True, timeout=10)
-            status, tunnel = map(int, out.stdout.split())
+                '--silent','--connect-timeout','5','--max-time','8','--output','/dev/null',
+                '--write-out','%{http_code} %{http_connect} %{time_starttransfer}',url], capture_output=True, text=True, timeout=10)
+            fields = out.stdout.split()
+            status, tunnel = map(int, fields[:2])
+            last_duration = float(fields[2])
             classify(status, tunnel, expected)
             if status == 0 and out.returncode not in (5,6,7,28,35,52,55,56,60,97):
                 raise RuntimeError(f'curl probe error {out.returncode}; no score updates')
@@ -151,9 +159,13 @@ def sample(nodes, batch, controls, dns, on_network=lambda: None):
             assert json.loads(api('/proxies/NODE-HEALTH'))['now'] == name
             try:
                 first = check(TARGETS[0])
-                if both:
-                    return [True, check(TARGETS[1])] if first else [False, False]
-                return [True] if first else [False, check(TARGETS[1])]
+                durations = [last_duration]
+                if both and not first:
+                    return [False, False]
+                second = check(TARGETS[1])
+                durations.append(last_duration)
+                checks = [first, second]
+                return checks if both else observation(checks, durations)
             except ProbeBlocked:
                 return [False, False] if both else [False]
         try:

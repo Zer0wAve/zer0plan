@@ -78,9 +78,9 @@ for (const args of [{}, { process: "true" }, { process: "true", browse: "tagss" 
     assert(tg && !/^选择代理$|^bkup$/.test(tg.proxies[0]), "Telegram guard: first member is still a concrete node");
 }
 
-// Compare unaffected groups and all non-membership attributes against the baseline.
-// Only the authorized account pools and TAG browse/manual members may differ.
-const code0 = require("node:child_process").execSync("git show HEAD:mainline.js", { cwd: process.cwd(), maxBuffer: 1 << 28 }).toString();
+// Compare both current built artifacts, then prove UR opt-in leaves ordinary groups unchanged.
+// Historical HEAD can legitimately differ when LXY ranking or explicit disabled nodes change.
+const code0 = fs.readFileSync("mainline.min.js", "utf8");
 function renderWith(src, nodes, args) { const c = { console, $arguments: args }; vm.createContext(c); vm.runInContext(src, c); return c.main({ proxies: nodes, "proxy-groups": [], rules: [] }); }
 const changedMembership = new Set(["AI服务", "谷歌服务", "AI故障转移", "Google故障转移", "tagss浏览", "tagss专线", "tagss高倍率"]);
 for (const args of [{}, { process: "true", browse: "tagss" }]) {

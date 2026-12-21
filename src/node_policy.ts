@@ -21,6 +21,12 @@
  * 归入对应 risk，禁止按地区、倍率、运营商或同批节点推断。节点仍保留在 proxies
  * 与普通组里，不删除、不改名（改名会破坏客户端已保存的选择缓存）。
  */
+/** Explicitly disabled after confirmed failure; omit entirely, not a manual/quarantine trap. */
+export const DISABLED_NODES: readonly string[] = ["LXY-🇸🇬新加坡专线01|BGP|流媒体"];
+export function isDisabledNode(name: string): boolean {
+    return DISABLED_NODES.includes(name);
+}
+
 export type AiGoogleNodeRisk = "geoip-cn-confirmed" | "ai-google-symptom-precaution";
 
 export interface AiGoogleExcludedNode {
@@ -137,12 +143,7 @@ export const AI_GOOGLE_PREFERRED_NODES: readonly AiGooglePreferredNode[] = [
         evidence:
             "2026-12-22 当前隔离多目标实测（父任务提供）：google generate_204 204、notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com；未验证真实模型出文",
     },
-    {
-        name: "LXY-🇸🇬新加坡专线01|BGP|流媒体",
-        verification: "real-model-verified",
-        evidence:
-            "2026-11-27 NAS 自动故障转移下 agy-cli/gemini-4-neon HTTP 200 正常出文；notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com",
-    },
+
 ];
 
 /** 非 TAG 备用白名单；仅实际存在且未排除的节点可追加到 AI/Google 池。 */

@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const vm = require("node:vm");
 
 // Public, offline fixtures only; names encode policy, never subscription credentials.
-const APPROVED = "LXY-🇸🇬新加坡专线01|BGP|流媒体";
+const APPROVED = "LXY-🇯🇵日本高速02|BGP|CUCM";
 const RISKY = "LXY-🇺🇸美国01|流媒体|0.1x";
 const UNVERIFIED = "LXY-🇸🇬新加坡高速01|BGP|CTCUCM";
 const TAG = "TAG-🇸🇬 新加坡 03丨1x SG";
@@ -51,11 +51,11 @@ const JP_BACKUPS = [2, 3, 5].map((n) => `LXY-🇯🇵日本高速0${n}|BGP|CUCM`
 for (const file of ["mainline.js", "mainline.min.js"]) {
     const g = groups(render(file, [TAG, APPROVED, ...JP_BACKUPS, "LXY-🇸🇬新加坡高速05|BGP|CTCUCM", UNVERIFIED]));
     for (const name of ["AI故障转移", "Google故障转移"]) {
-        assert.deepEqual([...g.get(name).proxies], [TAG, ...JP_BACKUPS, APPROVED], `${file}: freshly approved JP backups precede old SG`);
+        assert.deepEqual([...g.get(name).proxies], [TAG, ...JP_BACKUPS], `${file}: freshly approved JP backups precede old SG`);
     }
     const noTag = groups(render(file, [...JP_BACKUPS, APPROVED], { notagss: "true" }));
     for (const name of ["AI故障转移", "Google故障转移"]) {
-        assert.deepEqual([...noTag.get(name).proxies], [...JP_BACKUPS, APPROVED]);
+        assert.deepEqual([...noTag.get(name).proxies], [...JP_BACKUPS]);
     }
 }
 console.log("PASS: current multi-target-verified JP backups precede old SG; unapproved SG高速 nodes excluded");

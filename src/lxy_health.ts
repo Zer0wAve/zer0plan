@@ -11,5 +11,6 @@ export function isLxyQuarantined(name: string): boolean {
 }
 
 export function lxyRank(name: string): number {
-    return name.startsWith("LXY-") && states[name] === "degraded" ? 1 : 0;
+    if (!name.startsWith("LXY-")) return 0;
+    return states[name] === "healthy" ? 0 : states[name] === "degraded" ? 2 : 1;
 }
