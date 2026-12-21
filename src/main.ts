@@ -176,7 +176,7 @@ function main(config: ClashConfig): ClashConfig {
         telegramManual,
     });
 
-    // Outage mode keeps Google/AI fail-closed by default; residential remains manual only.
+    // Outage mode uses approved account backups or REJECT; residential remains manual only.
     if (noTagss && urnetworkMembers.length > 0) {
         for (const group of proxyGroups) {
             if ([PROXY_GROUPS.AI_SERVICE, PROXY_GROUPS.GOOGLE].includes(group.name as typeof PROXY_GROUPS.AI_SERVICE)) {

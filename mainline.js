@@ -392,6 +392,9 @@ https://github.com/powerfullz/override-rules
   function isUnreachableNode(name) {
     return Boolean(name && UNREACHABLE_SET.has(name.trim()));
   }
+  function isAiGoogleExcludedNode(name) {
+    return Boolean(name && EXCLUDED_SET.has(name.trim()));
+  }
   var AI_GOOGLE_EXCLUDED_NODES, GEOIP_CN_CONFIRMED_NODES, AI_GOOGLE_SYMPTOM_PRECAUTION_NODES, AI_GOOGLE_PREFERRED_NODES, AI_GOOGLE_PREFERRED_NODE_NAMES, UNREACHABLE_NODES, UNREACHABLE_SET, EXCLUDED_SET;
   var init_node_policy = __esm({
     "src/node_policy.ts"() {
@@ -462,6 +465,21 @@ https://github.com/powerfullz/override-rules
         (node) => node.name
       );
       AI_GOOGLE_PREFERRED_NODES = [
+        {
+          name: "LXY-🇯🇵日本高速02|BGP|CUCM",
+          verification: "anonymous-web-probe-only",
+          evidence: "2026-12-22 当前隔离多目标实测（父任务提供）：google generate_204 204、notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com；未验证真实模型出文"
+        },
+        {
+          name: "LXY-🇯🇵日本高速03|BGP|CUCM",
+          verification: "anonymous-web-probe-only",
+          evidence: "2026-12-22 当前隔离多目标实测（父任务提供）：google generate_204 204、notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com；未验证真实模型出文"
+        },
+        {
+          name: "LXY-🇯🇵日本高速05|BGP|CUCM",
+          verification: "anonymous-web-probe-only",
+          evidence: "2026-12-22 当前隔离多目标实测（父任务提供）：google generate_204 204、notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com；未验证真实模型出文"
+        },
         {
           name: "LXY-🇸🇬新加坡专线01|BGP|流媒体",
           verification: "real-model-verified",
@@ -625,9 +643,15 @@ https://github.com/powerfullz/override-rules
     const hasTW = countryNames.includes("台湾");
     const hasHK = countryNames.includes("香港");
     const hasBkup = bkupNodes.length > 0;
-    const tagssPool = tagssOrdered.length > 0 ? tagssOrdered : [REJECT_TARGET];
-    const aiSafeMembers = tagssPool;
-    const googleSafeProxies = tagssPool;
+    const availableNames = new Set(
+      nonLandingNodes.filter((node) => !node["dialer-proxy"]).map((node) => node.name)
+    );
+    const approvedBackups = AI_GOOGLE_PREFERRED_NODE_NAMES.filter(
+      (name) => availableNames.has(name) && !name.startsWith("TAG-") && !isAiGoogleExcludedNode(name) && !isUnreachableNode(name)
+    );
+    const accountPool = [.../* @__PURE__ */ new Set([...tagssOrdered, ...approvedBackups])];
+    const aiSafeMembers = accountPool.length ? accountPool : [REJECT_TARGET];
+    const googleSafeProxies = aiSafeMembers;
     const serviceResidentialChoice = browseTagss && urnetworkMembers.length > 0 ? [PROXY_GROUPS.URNETWORK_SELECT] : [];
     const tagssSelectMembers = (() => {
       const rank = new Map(TAGSS_MEASURED_ORDER.map((name, i) => [name, i]));
@@ -750,7 +774,7 @@ https://github.com/powerfullz/override-rules
         tolerance: 20,
         lazy: true
       },
-      // 4b. tagss浏览：browse=tagss 产品的浏览缺省自动组（fallback，纯 tagss）。
+      // 4b. tagss浏览：TAG 优先，追加普通故障转移的具体非 TAG 候选（不嵌套组）。
       //     放 fallback 而不是 url-test：浏览要的是「稳定」，不是每次探测都换节点；
       //     fallback 只在当前节点真挂时才往后掉。手选依旧走 tagss专线。
       //     成员用**独立浏览池**（HK01 → SG03/02/01 → 欧美后排），与 AI/Google 池分开：
@@ -768,9 +792,9 @@ https://github.com/powerfullz/override-rules
         timeout: 5e3,
         "max-failed-times": 2,
         lazy: true,
-        proxies: tagssBrowseOrdered
+        proxies: [.../* @__PURE__ */ new Set([...tagssBrowseOrdered, ...generalPool(true)])]
       } : null,
-      // 5. AI服务：默认使用列表末尾的 AI故障转移；手选候选也只列安全池里的具体节点，
+      // 5. AI服务：默认使用 AI故障转移；手选候选也只列安全池里的具体节点，
       //    不再挂“美国节点”等地区组（组内会包含已知送中节点，成为绕过排除的路径）。
       {
         name: PROXY_GROUPS.AI_SERVICE,
@@ -831,9 +855,7 @@ https://github.com/powerfullz/override-rules
         name: PROXY_GROUPS.GOOGLE,
         icon: `${CDN_URL}/gh/Orz-3/mini@master/Color/Google.png`,
         type: "select",
-        // tagss 全缺时 tagssPool = [REJECT]，此时直接 REJECT，不再挂 Google故障转移 入口
-        // （fallback 里只有 REJECT 没有意义，且会多一层嵌套）。
-        proxies: googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...tagssServiceChoice, ...serviceResidentialChoice] : [REJECT_TARGET]
+        proxies: [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...tagssServiceChoice, ...serviceResidentialChoice]
       },
       // 11. 微软服务
       {
@@ -930,13 +952,13 @@ https://github.com/powerfullz/override-rules
         name: PROXY_GROUPS.TAGSS_SELECT,
         icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
         type: "select",
-        proxies: tagssSelectMembers
+        proxies: [...tagssSelectMembers, PROXY_GROUPS.FALLBACK]
       } : null,
       tagssHighRateMembers.length > 0 ? {
         name: PROXY_GROUPS.TAGSS_HIGH_RATE,
         icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
         type: "select",
-        proxies: tagssHighRateMembers
+        proxies: [...tagssHighRateMembers, PROXY_GROUPS.FALLBACK]
       } : null,
       // 15d. 住宅入口 + 住宅代理 (conditional, select)：URnetwork 免费版美国家宽出口。
       //      出口 IP 会随提供商下线而变，所以只手选、无健康检查、**不进任何自动池**。
@@ -1010,6 +1032,7 @@ https://github.com/powerfullz/override-rules
       init_constants();
       init_utils();
       init_lxy_health2();
+      init_node_policy();
       TAGSS_EXCLUDED_SET = new Set(TAGSS_EXCLUDED_NODES.map((name) => name.trim()));
       TAGSS_MAX_MEMBERS = 20;
       DOWNLOAD_BULK_RANK = new Map(

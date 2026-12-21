@@ -13,6 +13,11 @@ import {
 import type { BuildProxyGroupsInput, GroupType, ProxyGroup, ProxyNode } from "./types";
 import { isNotNull } from "./utils";
 import { lxyRank } from "./lxy_health";
+import {
+    AI_GOOGLE_PREFERRED_NODE_NAMES,
+    isAiGoogleExcludedNode,
+    isUnreachableNode,
+} from "./node_policy";
 
 interface BuildGroupByTypeInput {
     name: string;
@@ -210,21 +215,27 @@ export function buildProxyGroups({
     const hasHK = countryNames.includes("香港");
     const hasBkup = bkupNodes.length > 0;
 
-    // ── tagss 专线池（2026-12-03）：AI / Google 的唯一自动出口 ──────────────────
-    // 背景：LXY 多数出口被 Google 送中或触发风控，账号有被封风险；tagss 月流量 250G
-    // 专门留给 Google / AI 套餐。实测（隔离实例，每节点 3 轮 generate_204 + notebooklm）：
-    //   - 第一梯队：新加坡 03/02/01（315/364/564ms，SG 出口，notebooklm 301 正常）
-    //   - 美国：洛杉矶 04 最稳（827ms，3/3），03/05/06、盐湖城次之
-    //   - 排除：日本 1x（出口 185.220.239.x Tor 段）、德国（notebooklm location=unsupported）、
-    //     美国实验节点
-    // fallback 只取第一个健康节点 → 顺序即体验；未列出的新节点排在队尾等下一轮实测。
-    // 方案 A（用户 2026-12-03 确认）：AI/Google 池纯 tagss，tagss 全挂则 REJECT，
-    // 绝不回落到 LXY / 通用地区组 / DIRECT —— 宁可断也不冒账号风控。
-    const tagssPool = tagssOrdered.length > 0 ? tagssOrdered : [REJECT_TARGET];
-
-    // AI 与 Google 共用同一 tagss 池（同一证据分级）。
-    const aiSafeMembers = tagssPool;
-    const googleSafeProxies = tagssPool;
+    // Account pools retain TAG preference, then only explicitly verified non-TAG backups.
+    // Never broaden this to general LXY, country groups, residential or DIRECT.
+    // A TAG-only input cannot provide provider resilience: no non-TAG node is invented,
+    // and REJECT is fail-closed behavior, not a usable backup. Production needs approved LXY.
+    // Account backups must be standalone outlets. An approved label chained to
+    // an unverified/TAG dialer is not an independently verified backup.
+    const availableNames = new Set(
+        nonLandingNodes
+            .filter((node) => !node["dialer-proxy"])
+            .map((node) => node.name)
+    );
+    const approvedBackups = AI_GOOGLE_PREFERRED_NODE_NAMES.filter(
+        (name) =>
+            availableNames.has(name) &&
+            !name.startsWith("TAG-") &&
+            !isAiGoogleExcludedNode(name) &&
+            !isUnreachableNode(name)
+    );
+    const accountPool = [...new Set([...tagssOrdered, ...approvedBackups])];
+    const aiSafeMembers = accountPool.length ? accountPool : [REJECT_TARGET];
+    const googleSafeProxies = aiSafeMembers;
     // Explicit opt-in for personal clients only; never put residential into a fallback pool.
     const serviceResidentialChoice =
         browseTagss && urnetworkMembers.length > 0 ? [PROXY_GROUPS.URNETWORK_SELECT] : [];
@@ -254,7 +265,7 @@ export function buildProxyGroups({
     // AI服务 / 谷歌服务 的手选入口（用户 2026-12-19 要求）：在默认故障转移之外，
     // 直接挂 `tagss专线` 手选组，切小众地区时不用绕到「选择代理」改全局出口。
     // 仅 browse=tagss 的个人产物、且本端有 tagss 节点时才有；该组是 select、无健康检查，
-    // 成员都是 TAG- 节点，不引入任何 LXY / 地区组路径。
+    // 手选入口含普通故障转移逃生；它不是账号自动池的一部分。
     const tagssServiceChoice =
         browseTagss && tagssSelectMembers.length > 0 ? [PROXY_GROUPS.TAGSS_SELECT] : [];
 
@@ -426,7 +437,7 @@ export function buildProxyGroups({
             tolerance: 20,
             lazy: true,
         },
-        // 4b. tagss浏览：browse=tagss 产品的浏览缺省自动组（fallback，纯 tagss）。
+        // 4b. tagss浏览：TAG 优先，追加普通故障转移的具体非 TAG 候选（不嵌套组）。
         //     放 fallback 而不是 url-test：浏览要的是「稳定」，不是每次探测都换节点；
         //     fallback 只在当前节点真挂时才往后掉。手选依旧走 tagss专线。
         //     成员用**独立浏览池**（HK01 → SG03/02/01 → 欧美后排），与 AI/Google 池分开：
@@ -445,10 +456,10 @@ export function buildProxyGroups({
                   timeout: 5000,
                   "max-failed-times": 2,
                   lazy: true,
-                  proxies: tagssBrowseOrdered,
+                  proxies: [...new Set([...tagssBrowseOrdered, ...generalPool(true)])],
               }
             : null,
-        // 5. AI服务：默认使用列表末尾的 AI故障转移；手选候选也只列安全池里的具体节点，
+        // 5. AI服务：默认使用 AI故障转移；手选候选也只列安全池里的具体节点，
         //    不再挂“美国节点”等地区组（组内会包含已知送中节点，成为绕过排除的路径）。
         {
             name: PROXY_GROUPS.AI_SERVICE,
@@ -513,12 +524,7 @@ export function buildProxyGroups({
             name: PROXY_GROUPS.GOOGLE,
             icon: `${CDN_URL}/gh/Orz-3/mini@master/Color/Google.png`,
             type: "select",
-            // tagss 全缺时 tagssPool = [REJECT]，此时直接 REJECT，不再挂 Google故障转移 入口
-            // （fallback 里只有 REJECT 没有意义，且会多一层嵌套）。
-            proxies:
-                googleSafeProxies.length > 0 && googleSafeProxies[0] !== REJECT_TARGET
-                    ? [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...tagssServiceChoice, ...serviceResidentialChoice]
-                    : [REJECT_TARGET],
+            proxies: [PROXY_GROUPS.GOOGLE_FALLBACK, ...googleSafeProxies, ...tagssServiceChoice, ...serviceResidentialChoice],
         },
         // 11. 微软服务
         {
@@ -622,7 +628,7 @@ export function buildProxyGroups({
                   name: PROXY_GROUPS.TAGSS_SELECT,
                   icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
                   type: "select",
-                  proxies: tagssSelectMembers,
+                  proxies: [...tagssSelectMembers, PROXY_GROUPS.FALLBACK],
               }
             : null,
         tagssHighRateMembers.length > 0
@@ -630,7 +636,7 @@ export function buildProxyGroups({
                   name: PROXY_GROUPS.TAGSS_HIGH_RATE,
                   icon: `${CDN_URL}/gh/Koolson/Qure@master/IconSet/Color/Airport.png`,
                   type: "select",
-                  proxies: tagssHighRateMembers,
+                  proxies: [...tagssHighRateMembers, PROXY_GROUPS.FALLBACK],
               }
             : null,
         // 15d. 住宅入口 + 住宅代理 (conditional, select)：URnetwork 免费版美国家宽出口。

@@ -2,12 +2,12 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const vm = require("node:vm");
 
-// 方案 A（2026-12-03）：AI服务 / 谷歌服务 的自动出口**纯 tagss**（前缀 TAG-），
-// 不再回落到 LXY / 通用地区组 / DIRECT。tagss 全部缺失时 fail closed 到 REJECT。
+// AI/Google prefer TAG, then explicitly approved non-TAG backups only.
+// This fixture has no approved LXY; arbitrary LXY / country groups / DIRECT remain forbidden.
 // 本测试只用合成节点名做输入，不含任何真实订阅凭据。
 
 const BAD_LXY = "LXY-🇺🇸美国01|流媒体|0.1x"; // 已登记送中
-const SAFE_LXY_US = "LXY-🇺🇸美国03|流媒体|0.1x"; // 未登记，但方案 A 下也不进 AI/Google
+const SAFE_LXY_US = "LXY-🇺🇸美国03|流媒体|0.1x"; // 登记风险节点，不进 AI/Google
 const SAFE_LXY_SG = "LXY-🇸🇬新加坡高速01|BGP|CTCUCM";
 const TAG_SG = "TAG-🇸🇬 新加坡 03丨1x SG"; // 实测首选
 const TAG_US = "TAG-🇺🇸 美国-洛杉矶 04丨1x US";
@@ -144,7 +144,7 @@ for (const file of files) {
     const high = group(rated, "tagss高倍率");
     assert.equal(high.type, "select");
     assert.equal(high.url, undefined);
-    assert.deepEqual([...high.proxies], [TAG_NICHE]);
+    assert.deepEqual([...high.proxies], [TAG_NICHE, "故障转移"]);
     assert.ok(!group(rated, "tagss专线").proxies.includes(TAG_NICHE));
     assert.ok(group(rated, "选择代理").proxies.includes("tagss高倍率"));
     const onlyHigh = render(file, [mk(TAG_NICHE)], { browse: "tagss" });
@@ -194,8 +194,8 @@ for (const file of files) {
         assert.ok(tagssSel.proxies.includes(n), `${file}: tagss专线 缺少 ${n}`);
     }
     assert.ok(
-        !tagssSel.proxies.some((n) => !n.startsWith("TAG-")),
-        `${file}: tagss专线 混入非 tagss`
+        tagssSel.proxies.every((n) => n.startsWith("TAG-") || n === "故障转移"),
+        `${file}: tagss专线 只能追加故障转移逃生`
     );
     // 排除节点排在队尾（实测名次优先）
     assert.ok(
@@ -238,7 +238,7 @@ for (const file of files) {
         `${file}: 无 tagss 未 fail closed`
     );
     assert.deepEqual([...group(noTagss, "AI服务").proxies], ["AI故障转移", "REJECT"]);
-    assert.deepEqual([...group(noTagss, "谷歌服务").proxies], ["REJECT"]);
+    assert.deepEqual([...group(noTagss, "谷歌服务").proxies], ["Google故障转移", "REJECT"]);
     assert.deepEqual([...group(noTagss, "Google故障转移").proxies], ["REJECT"]);
     for (const entry of ["AI服务", "谷歌服务"]) {
         const leaves = reachableLeaves(noTagss, entry);
@@ -283,8 +283,8 @@ for (const file of files) {
 }
 
 console.log(
-    "PASS: 方案 A —— AI/Google 纯 tagss（LXY 不可达、无回落）、实测名次排序、排除节点不进池、" +
-        "无 tagss fail closed；tagss 不泄漏到地区组/故障转移/Telegram；tagss专线 手选组含全部地区"
+    "PASS: AI/Google block unapproved LXY, preserve TAG order and exclusions, fail closed without approved candidates; " +
+        "TAG remains isolated from ordinary pools; manual TAG groups retain regions and explicit escape"
 );
 
 // ── `global=false`：不生成 GLOBAL 兜底组（Stash 端用）；默认与 `global=true` 仍生成 ────────

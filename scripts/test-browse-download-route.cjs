@@ -178,11 +178,11 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     assert.ok(select.proxies.includes("tagss专线"), `${file}: 购物手选 tagss专线 被删`);
     const tagssBrowse = group(browse, "tagss浏览");
     assert.equal(tagssBrowse.type, "fallback", `${file}: tagss浏览 必须是 fallback`);
-    assert.ok(
-        tagssBrowse.proxies.every((n) => n.startsWith("TAG-")),
-        `${file}: tagss浏览 混入非 tagss`
+    assert.deepEqual(
+        [...tagssBrowse.proxies],
+        [TAG_HK01, TAG_SG, TAG_SG02, TAG_SG01, ...group(browse, "故障转移").proxies],
+        `${file}: tagss浏览 must retain TAG order and append ordinary concrete backups`
     );
-    assert.deepEqual([...tagssBrowse.proxies], [TAG_HK01, TAG_SG, TAG_SG02, TAG_SG01]);
     assert.ok(group(browse, "tagss专线").proxies.includes(TAG_US));
     assert.ok(
         !tagssBrowse.proxies.includes(TAG_TOR) && !tagssBrowse.proxies.includes(TAG_DE),
@@ -331,7 +331,7 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
 }
 
 console.log(
-    "PASS: browse=tagss → 选择代理首位 tagss浏览（fallback、纯 tagss、排除节点不进池、购物手选保留）；" +
+    "PASS: browse=tagss → 选择代理首位 tagss浏览（fallback、TAG 优先加普通具体备份、排除节点不进池、购物手选保留）；" +
         "cdk/challenges 无显式规则、按 MATCH→Final→选择代理→tagss浏览 兜底；" +
         "下载专用 = 纯 LXY fallback 且规则前置于 GEOSITE,github/静态资源/GEOIP；" +
         "默认参数与无 tagss 场景保持原缺省；GEOIP,cn 直连仍在；无悬空组引用"

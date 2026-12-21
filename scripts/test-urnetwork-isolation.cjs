@@ -1,19 +1,22 @@
-// Offline proof on REAL node names (synthetic names can't catch regex leakage).
-// Feeds the production node list + two fake UR- nodes through the built override and asserts,
-// group by group, exactly where UR- nodes are allowed to appear.
+// Offline proof using public policy node names and synthetic endpoints only.
 const fs = require("node:fs");
 const vm = require("node:vm");
-const yaml = require("yaml");
 
-const prod = yaml.parse(fs.readFileSync(process.env.HOME + "/workspace/mihomo/config.yaml", "utf8"));
-const real = prod.proxies.map((p) => ({ ...p }));
-// strip credentials from the copies we feed (the script only reads names/types)
-for (const p of real) for (const k of Object.keys(p)) if (/password|uuid|auth|psk|key|token/i.test(k)) p[k] = "x";
+const real = [
+    "LXY-🇸🇬新加坡专线01|BGP|流媒体",
+    "LXY-🇸🇬新加坡高速01|BGP|CTCUCM",
+    "LXY-🇺🇸美国01|流媒体|0.1x",
+    "LXY-🇺🇸美国03|流媒体|0.1x",
+    "LXY-🇭🇰香港高速03|BGP|CMCU",
+    "LDfree-bkup-美国",
+    "TAG-🇭🇰 香港 01丨1x HK",
+    "TAG-🇸🇬 新加坡 03丨1x SG",
+    "TAG-🇰🇷 韩国家宽 01丨5x KR",
+].map((name) => ({ name, type: "ss", server: "example.invalid", port: 443 }));
 
 const urChain = { name: "UR-家宽-链式", type: "http", server: "x.invalid", port: 1, tls: true, "dialer-proxy": "住宅入口" };
 const urDirect = { name: "UR-家宽-直连", type: "http", server: "x.invalid", port: 1, tls: true };
-// 生产 mihomo 配置本身已含 UR- 节点；先剔掉再喂这两条受控样本，
-// 否则断言「输出里恰好 2 条 UR-」会因为重复样本恒假（2026-12-09 实测 4 条）。
+// Replace any UR fixture before feeding two controlled samples; never duplicate UR names.
 const inputs = [...real.filter((p) => !String(p.name).startsWith("UR-")), urChain, urDirect];
 
 const code = fs.readFileSync("mainline.js", "utf8");
@@ -30,7 +33,7 @@ let failed = 0;
 function assert(cond, msg) { if (!cond) { failed++; console.log("  FAIL:", msg); } else console.log("  ok:  ", msg); }
 
 for (const args of [{}, { process: "true" }, { process: "true", browse: "tagss" }, { process: "false", telegram: "manual", browse: "tagss" }]) {
-    console.log(`\n=== args=${JSON.stringify(args)} | real nodes=${real.length} ===`);
+    console.log(`\n=== args=${JSON.stringify(args)} | public fixture nodes=${real.length} ===`);
     const out = render(args);
     const groups = out["proxy-groups"];
     const byName = Object.fromEntries(groups.map((g) => [g.name, g]));
@@ -75,16 +78,22 @@ for (const args of [{}, { process: "true" }, { process: "true", browse: "tagss" 
     assert(tg && !/^选择代理$|^bkup$/.test(tg.proxies[0]), "Telegram guard: first member is still a concrete node");
 }
 
-// Negative: without UR nodes, only the personal display order may differ, plus the
-// explicit `tagss专线` choice inside 谷歌服务 / AI服务 (browse=tagss products only).
+// Compare unaffected groups and all non-membership attributes against the baseline.
+// Only the authorized account pools and TAG browse/manual members may differ.
 const code0 = require("node:child_process").execSync("git show HEAD:mainline.js", { cwd: process.cwd(), maxBuffer: 1 << 28 }).toString();
 function renderWith(src, nodes, args) { const c = { console, $arguments: args }; vm.createContext(c); vm.runInContext(src, c); return c.main({ proxies: nodes, "proxy-groups": [], rules: [] }); }
+const changedMembership = new Set(["AI服务", "谷歌服务", "AI故障转移", "Google故障转移", "tagss浏览", "tagss专线", "tagss高倍率"]);
 for (const args of [{}, { process: "true", browse: "tagss" }]) {
     const a = renderWith(code, real, args), b = renderWith(code0, real, args);
-    const render = (definitions) => definitions.map(x => ({ ...x, proxies: x.proxies.filter(n => n !== 'tagss浏览' && !(args.browse && n === 'tagss专线' && ['谷歌服务', 'AI服务'].includes(x.name))) })).filter(x => x.name !== 'tagss浏览');
-    const normalize = (g) => args.browse ? render(g).sort((x, y) => x.name.localeCompare(y.name)).map(x => x.name === "GLOBAL" ? { ...x, proxies: [...x.proxies].sort() } : x) : g;
-    const ga = normalize(a["proxy-groups"]), gb = normalize(b["proxy-groups"]);
-    assert(JSON.stringify(ga) === JSON.stringify(gb), `no-UR input: group membership unchanged args=${JSON.stringify(args)}`);
+    const normalize = (definitions) => definitions.map(g => changedMembership.has(g.name) ? { ...g, proxies: [] } : g);
+    assert(JSON.stringify(normalize(a["proxy-groups"])) === JSON.stringify(normalize(b["proxy-groups"])), `no-UR input: unaffected groups and attributes unchanged args=${JSON.stringify(args)}`);
+    assert(JSON.stringify(a.rules) === JSON.stringify(b.rules), "routing rules unchanged");
+    assert(JSON.stringify(a.dns) === JSON.stringify(b.dns), "DNS unchanged");
+    const withoutUr = a["proxy-groups"].map(g => ({...g, proxies: g.proxies.filter(n => !["住宅代理", "住宅入口"].includes(n))}));
+    const withUr = renderWith(code, [...real, urChain, urDirect], args)["proxy-groups"]
+        .filter(g => !["住宅代理", "住宅入口"].includes(g.name))
+        .map(g => ({...g, proxies: g.proxies.filter(n => !["住宅代理", "住宅入口"].includes(n))}));
+    assert(JSON.stringify(withUr) === JSON.stringify(withoutUr), "UR opt-in does not alter ordinary or automatic members");
 }
 console.log(failed ? `\n${failed} ASSERTION(S) FAILED` : "\nALL ASSERTIONS PASSED");
 process.exit(failed ? 1 : 0);

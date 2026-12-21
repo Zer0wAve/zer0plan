@@ -1,12 +1,10 @@
 /**
  * 节点级 AI/Google 出口风险登记（单一权威名单）。
  *
- * **2026-12-03 起本名单不再直接驱动 AI/Google 组成员**：方案 A 把 AI故障转移 /
- * Google故障转移 改为**纯 tagss 专线池**（见 constants.ts 的 TAGSS_MEASURED_ORDER），
- * LXY 节点一律不进 AI/Google，所以「排除某个 LXY 节点」已无运行时效果。
- * 保留本名单是为了：(1) 证据台账——哪条线实测送中/不可信，换回 LXY 或排查时直接查；
- * (2) 将来若改回 LXY 混合池，排除逻辑可直接复用。
- * 新增 LXY 风险证据继续记在这里，但**不要再靠它「修」AI 组**。
+ * AI/Google 自动池先用独立 TAG 实测池，再追加本文件明确批准的非 TAG 优先节点。
+ * 非 TAG 候选必须在 AI_GOOGLE_PREFERRED_NODE_NAMES 中、实际存在且不在排除名单。
+ * 通用 LXY、地区组、住宅与 DIRECT 不作为账号自动兜底；两类获准候选都缺失时 REJECT。
+ * 本名单同时用于运行时排除与风险证据台账；新增风险不等于授权其他节点。
  *
  * 两类风险必须分开记，不能都写成「送中」：
  *
@@ -106,7 +104,7 @@ export const AI_GOOGLE_SYMPTOM_PRECAUTION_NODES: readonly string[] =
     );
 
 /**
- * 优先节点及其验证等级。排序即故障转移顺序，先 SG 后 JP（保持原顺序）。
+ * 获准的非 TAG 备用节点及验证等级。顺序即 TAG 实测池之后的故障转移顺序。
  *
  * - `real-model-verified`：真实模型/登录态下出文成功，可作 AI 首选。
  * - `anonymous-web-probe-only`：只做过匿名网页探测（重定向/状态码），
@@ -122,6 +120,24 @@ export interface AiGooglePreferredNode {
 
 export const AI_GOOGLE_PREFERRED_NODES: readonly AiGooglePreferredNode[] = [
     {
+        name: "LXY-🇯🇵日本高速02|BGP|CUCM",
+        verification: "anonymous-web-probe-only",
+        evidence:
+            "2026-12-22 当前隔离多目标实测（父任务提供）：google generate_204 204、notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com；未验证真实模型出文",
+    },
+    {
+        name: "LXY-🇯🇵日本高速03|BGP|CUCM",
+        verification: "anonymous-web-probe-only",
+        evidence:
+            "2026-12-22 当前隔离多目标实测（父任务提供）：google generate_204 204、notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com；未验证真实模型出文",
+    },
+    {
+        name: "LXY-🇯🇵日本高速05|BGP|CUCM",
+        verification: "anonymous-web-probe-only",
+        evidence:
+            "2026-12-22 当前隔离多目标实测（父任务提供）：google generate_204 204、notebooklm 301→notebook.google.com、searchdomaincheck 200=.google.com；未验证真实模型出文",
+    },
+    {
         name: "LXY-🇸🇬新加坡专线01|BGP|流媒体",
         verification: "real-model-verified",
         evidence:
@@ -129,7 +145,7 @@ export const AI_GOOGLE_PREFERRED_NODES: readonly AiGooglePreferredNode[] = [
     },
 ];
 
-/** 优先节点名称，顺序即 AI故障转移 / Google故障转移 的置顶顺序。 */
+/** 非 TAG 备用白名单；仅实际存在且未排除的节点可追加到 AI/Google 池。 */
 export const AI_GOOGLE_PREFERRED_NODE_NAMES: readonly string[] = AI_GOOGLE_PREFERRED_NODES.map(
     (node) => node.name
 );
