@@ -67,23 +67,30 @@ def validate(c, snapshot):
     gs = groups(c)
     raw = {n['name'] for n in c['proxies']}
     held = set(gs.get('LXY待复测', {}).get('proxies', []))
-    assert held <= raw and all(name.startswith('LXY-') for name in held)
+    if not (held <= raw and all(name.startswith('LXY-') for name in held)):
+        raise ValueError('LXY待复测 contains unknown or non-LXY proxy')
     for name, state in snapshot.items():
         if name not in raw or state != 'quarantined':
             continue
-        assert name in held
+        if name not in held:
+            raise ValueError(f'quarantined proxy missing from LXY待复测: {name}')
         for key, group in gs.items():
-            if key not in ('GLOBAL','LXY待复测'):
-                assert name not in group.get('proxies', [])
-    for key in ('Video','Telegram'):
-        assert all(name.startswith('LXY-') for name in gs[key]['proxies'])
-    for key in ('Google故障转移','AI故障转移'):
+            if key not in ('GLOBAL', 'LXY待复测') and name in group.get('proxies', []):
+                raise ValueError(f'quarantined proxy leaked into {key}: {name}')
+    for key in ('Video', 'Telegram'):
+        if not all(name.startswith('LXY-') for name in gs[key]['proxies']):
+            raise ValueError(f'group {key} contains non-LXY proxy')
+    for key in ('Google故障转移', 'AI故障转移'):
         members = gs[key]['proxies']
         allowed = {f'LXY-🇯🇵日本高速0{n}|BGP|CUCM' for n in (2, 3, 5)}
-        assert members and all(name.startswith('TAG-') or name in allowed or name == 'REJECT' for name in members)
-        assert not any(gs[key].get(k) for k in ('include-all', 'include-all-proxies', 'include-all-providers', 'use'))
-    assert 'LXY-🇸🇬新加坡专线01|BGP|流媒体' not in raw
-    assert 'DOMAIN-SUFFIX,gstatic.com,谷歌服务' in c['rules']
+        if not members or not all(name.startswith('TAG-') or name in allowed or name == 'REJECT' for name in members):
+            raise ValueError(f'group {key} contains disallowed proxy')
+        if any(gs[key].get(k) for k in ('include-all', 'include-all-proxies', 'include-all-providers', 'use')):
+            raise ValueError(f'group {key} must not enable dynamic proxy inclusion')
+    if 'LXY-🇸🇬新加坡专线01|BGP|流媒体' in raw:
+        raise ValueError('disabled outlet present in proxies')
+    if 'DOMAIN-SUFFIX,gstatic.com,谷歌服务' not in c['rules']:
+        raise ValueError('required gstatic.com rule missing')
 
 
 def render(js, proxies, process=True, mobile=False, personal=False):
