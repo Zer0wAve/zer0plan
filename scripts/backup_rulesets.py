@@ -37,9 +37,14 @@ def main():
             req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
             with urllib.request.urlopen(req, timeout=30) as resp:
                 content = resp.read()
+            stripped = content.lstrip()
+            if not stripped or stripped[:15].lower().startswith((b"<!doctype html", b"<html")):
+                raise RuntimeError(f"empty or HTML error payload ({len(content)} bytes)")
             out_path = os.path.join(BACKUP_DIR, filename)
-            with open(out_path, "wb") as f:
+            tmp_path = out_path + ".tmp"
+            with open(tmp_path, "wb") as f:
                 f.write(content)
+            os.replace(tmp_path, out_path)
             print(f"OK   {name}: {len(content)} bytes -> {filename}")
             success += 1
         except Exception as e:

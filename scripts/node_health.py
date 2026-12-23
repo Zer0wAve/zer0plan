@@ -148,6 +148,8 @@ def sample(nodes, batch, controls, dns, on_network=lambda: None):
                 '--silent','--connect-timeout','5','--max-time','8','--output','/dev/null',
                 '--write-out','%{http_code} %{http_connect} %{time_starttransfer}',url], capture_output=True, text=True, timeout=10)
             fields = out.stdout.split()
+            if len(fields) < 3:
+                raise RuntimeError(f'curl probe malformed stdout (rc={out.returncode}); no score updates')
             status, tunnel = map(int, fields[:2])
             last_duration = float(fields[2])
             classify(status, tunnel, expected)
@@ -156,7 +158,8 @@ def sample(nodes, batch, controls, dns, on_network=lambda: None):
             return out.returncode == 0 and status == expected and tunnel == 200
         def measure(name, both=False):
             api('/proxies/NODE-HEALTH', {'name': name})
-            assert json.loads(api('/proxies/NODE-HEALTH'))['now'] == name
+            if json.loads(api('/proxies/NODE-HEALTH'))['now'] != name:
+                raise RuntimeError(f'failed to select proxy {name}')
             try:
                 first = check(TARGETS[0])
                 durations = [last_duration]
