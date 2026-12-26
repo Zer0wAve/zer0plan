@@ -14,7 +14,7 @@ const TAG_US = "TAG-🇺🇸 美国-洛杉矶 04丨1x US";
 const TAG_JP_TOR = "TAG-🇯🇵 日本 02丨1x JP"; // 实测排除：Tor 出口段
 const TAG_DE = "TAG-🇩🇪 德国丨1x DE"; // 实测排除：notebooklm unsupported
 const TAG_NICHE = "TAG-🇰🇷 韩国家宽 01丨5x KR"; // 未测小众地区（不在 MEASURED_ORDER）
-const TAG_HK = "TAG-🇭🇰 香港 01丨1x HK";
+const TAG_HK = "TAG-🇭🇰 香港 03丨1x HK";
 
 function mk(name, extra = {}) {
     return { name, type: "ss", server: "203.0.113.10", port: 443, ...extra };

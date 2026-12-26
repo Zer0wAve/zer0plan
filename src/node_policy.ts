@@ -22,7 +22,10 @@
  * 与普通组里，不删除、不改名（改名会破坏客户端已保存的选择缓存）。
  */
 /** Explicitly disabled after confirmed failure; omit entirely, not a manual/quarantine trap. */
-export const DISABLED_NODES: readonly string[] = ["LXY-🇸🇬新加坡专线01|BGP|流媒体"];
+export const DISABLED_NODES: readonly string[] = [
+    "LXY-🇸🇬新加坡专线01|BGP|流媒体",
+    "TAG-🇭🇰 香港 01丨1x HK",
+];
 export function isDisabledNode(name: string): boolean {
     return DISABLED_NODES.includes(name);
 }

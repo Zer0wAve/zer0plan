@@ -127,7 +127,6 @@ https://github.com/powerfullz/override-rules
         "TAG-🇺🇸 美国-实验节点丨1x US"
       ];
       TAGSS_BROWSE_MEASURED_ORDER = [
-        "TAG-🇭🇰 香港 01丨1x HK",
         "TAG-🇭🇰 香港家宽 01丨1x HK",
         "TAG-🇸🇬 新加坡 03丨1x SG",
         "TAG-🇸🇬 新加坡 02丨1x SG",
@@ -416,7 +415,10 @@ https://github.com/powerfullz/override-rules
   var init_node_policy = __esm({
     "src/node_policy.ts"() {
       "use strict";
-      DISABLED_NODES = ["LXY-🇸🇬新加坡专线01|BGP|流媒体"];
+      DISABLED_NODES = [
+        "LXY-🇸🇬新加坡专线01|BGP|流媒体",
+        "TAG-🇭🇰 香港 01丨1x HK"
+      ];
       AI_GOOGLE_EXCLUDED_NODES = [
         {
           name: "LXY-🇺🇸美国01|流媒体|0.1x",

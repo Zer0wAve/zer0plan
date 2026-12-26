@@ -19,7 +19,7 @@ for (const file of ['mainline.js', 'mainline.min.js']) {
         const ctx = vm.createContext({ $arguments: args });
         vm.runInContext(fs.readFileSync(file, 'utf8'), ctx);
         const { rules } = ctx.main({
-            proxies: [{ name: 'TAG-🇭🇰 香港 01丨1x HK', type: 'ss', server: 'example.com', port: 443 }],
+            proxies: [{ name: 'TAG-🇭🇰 香港 03丨1x HK', type: 'ss', server: 'example.com', port: 443 }],
         });
         assert.equal(
             rules.filter((r) => r.includes('wows-numbers.com')).length,

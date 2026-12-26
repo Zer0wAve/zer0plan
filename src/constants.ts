@@ -75,7 +75,6 @@ export const TAGSS_EXCLUDED_NODES: readonly string[] = [
  * 低延迟香港、新加坡优先，台湾保留作异地备份；手选池与 AI/Google 不变。
  */
 export const TAGSS_BROWSE_MEASURED_ORDER: readonly string[] = [
-    "TAG-🇭🇰 香港 01丨1x HK",
     "TAG-🇭🇰 香港家宽 01丨1x HK",
     "TAG-🇸🇬 新加坡 03丨1x SG",
     "TAG-🇸🇬 新加坡 02丨1x SG",

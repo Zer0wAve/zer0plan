@@ -8,7 +8,7 @@ const vm = require("node:vm");
 const LXY_SG = "LXY-🇸🇬新加坡专线01|BGP|流媒体";
 const LXY_LOW = "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x";
 const LXY_DEAD = "LXY-🇺🇸美国高速01|CTCU|0.1x"; // 已登记不可达
-const TAG_HK01 = "TAG-🇭🇰 香港 01丨1x HK"; // 独立浏览池实测首选（Wikipedia 339ms 13/13）
+const TAG_HK01 = "TAG-🇭🇰 香港 03丨1x HK"; // 独立浏览池实测首选（Wikipedia 339ms 13/13）
 const TAG_SG = "TAG-🇸🇬 新加坡 03丨1x SG"; // 浏览池第二梯队，按实测原序
 const TAG_SG02 = "TAG-🇸🇬 新加坡 02丨1x SG";
 const TAG_SG01 = "TAG-🇸🇬 新加坡 01丨1x SG";
@@ -180,7 +180,7 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     assert.equal(tagssBrowse.type, "fallback", `${file}: tagss浏览 必须是 fallback`);
     assert.deepEqual(
         [...tagssBrowse.proxies],
-        [TAG_HK01, TAG_SG, TAG_SG02, TAG_SG01, ...group(browse, "故障转移").proxies],
+        [TAG_SG, TAG_SG02, TAG_SG01, TAG_HK01, ...group(browse, "故障转移").proxies],
         `${file}: tagss浏览 must retain TAG order and append ordinary concrete backups`
     );
     assert.ok(group(browse, "tagss专线").proxies.includes(TAG_US));

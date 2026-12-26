@@ -9,7 +9,7 @@ const real = [
     "LXY-🇺🇸美国03|流媒体|0.1x",
     "LXY-🇭🇰香港高速03|BGP|CMCU",
     "LDfree-bkup-美国",
-    "TAG-🇭🇰 香港 01丨1x HK",
+    "TAG-🇭🇰 香港 03丨1x HK",
     "TAG-🇸🇬 新加坡 03丨1x SG",
     "TAG-🇰🇷 韩国家宽 01丨5x KR",
 ].map((name) => ({ name, type: "ss", server: "example.invalid", port: 443 }));
