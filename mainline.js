@@ -136,7 +136,6 @@ https://github.com/powerfullz/override-rules
         "TAG-🇹🇼 台湾 01丨1x TW",
         "TAG-🇭🇰 香港 03丨1x HK",
         "TAG-🇭🇰 香港家宽 03丨1x HK",
-        "TAG-🇭🇰 香港 02丨1x HK",
         "TAG-🇭🇰 香港家宽 02丨1x HK",
         "TAG-🇺🇸 美国-纽约 01丨1x US",
         "TAG-🇺🇸 美国-纽约 02丨1x US"
@@ -417,7 +416,8 @@ https://github.com/powerfullz/override-rules
       "use strict";
       DISABLED_NODES = [
         "LXY-🇸🇬新加坡专线01|BGP|流媒体",
-        "TAG-🇭🇰 香港 01丨1x HK"
+        "TAG-🇭🇰 香港 01丨1x HK",
+        "TAG-🇭🇰 香港 02丨1x HK"
       ];
       AI_GOOGLE_EXCLUDED_NODES = [
         {

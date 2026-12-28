@@ -84,7 +84,6 @@ export const TAGSS_BROWSE_MEASURED_ORDER: readonly string[] = [
     "TAG-🇹🇼 台湾 01丨1x TW",
     "TAG-🇭🇰 香港 03丨1x HK",
     "TAG-🇭🇰 香港家宽 03丨1x HK",
-    "TAG-🇭🇰 香港 02丨1x HK",
     "TAG-🇭🇰 香港家宽 02丨1x HK",
     "TAG-🇺🇸 美国-纽约 01丨1x US",
     "TAG-🇺🇸 美国-纽约 02丨1x US",

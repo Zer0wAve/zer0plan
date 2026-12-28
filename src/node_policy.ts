@@ -25,6 +25,7 @@
 export const DISABLED_NODES: readonly string[] = [
     "LXY-🇸🇬新加坡专线01|BGP|流媒体",
     "TAG-🇭🇰 香港 01丨1x HK",
+    "TAG-🇭🇰 香港 02丨1x HK",
 ];
 export function isDisabledNode(name: string): boolean {
     return DISABLED_NODES.includes(name);
