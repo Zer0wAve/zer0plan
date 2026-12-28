@@ -423,7 +423,7 @@ https://github.com/powerfullz/override-rules
         "LXY-🇺🇸美国高速02|CTCU|0.1x": "quarantined",
         "LXY-🇺🇸美国高速03|CTCU|0.1x": "quarantined",
         "LXY-🇺🇸美国高速04|CTCU|0.1x": "quarantined",
-        "LXY-🇺🇸美国高速05|CTCU|0.1x": "degraded"
+        "LXY-🇺🇸美国高速05|CTCU|0.1x": "quarantined"
       };
     }
   });
