@@ -69,10 +69,15 @@ export const TAGSS_EXCLUDED_NODES: readonly string[] = [
     "TAG-🇺🇸 美国-实验节点丨1x US",
 ];
 
+/** tagss 浏览池排除名单（日本 01/02/03 仅因 Tor 段对 AI/Google 排除，普通浏览允许）。 */
+export const TAGSS_BROWSE_EXCLUDED_NODES: readonly string[] = [
+    "TAG-🇩🇪 德国丨1x DE",
+    "TAG-🇺🇸 美国-实验节点丨1x US",
+];
+
 /**
  * tagss **浏览池**独立优先顺序：浏览要低延迟网页体验，与 AI/Google 的账号安全口径不同。
- * 只收通过普通网页与组探针的代表线路；不要用历史流量或 AI 排名补未验候选。
- * 低延迟香港、新加坡优先，台湾保留作异地备份；手选池与 AI/Google 不变。
+ * 低延迟香港、新加坡、台湾、日本优先，美国节点按实测成功率与延迟后排；手选池与 AI/Google 不变。
  */
 export const TAGSS_BROWSE_MEASURED_ORDER: readonly string[] = [
     "TAG-🇭🇰 香港家宽 01丨1x HK",
@@ -85,8 +90,38 @@ export const TAGSS_BROWSE_MEASURED_ORDER: readonly string[] = [
     "TAG-🇭🇰 香港 03丨1x HK",
     "TAG-🇭🇰 香港家宽 03丨1x HK",
     "TAG-🇭🇰 香港家宽 02丨1x HK",
+    // 日本 03/02/01：2026-12-28 隔离实测 4/4（apple/example ~415–509ms），仅用于普通浏览；
+    // AI/Google 仍由 TAGSS_EXCLUDED_NODES 严格排除。
+    "TAG-🇯🇵 日本 03丨1x JP",
+    "TAG-🇯🇵 日本 02丨1x JP",
+    "TAG-🇯🇵 日本 01丨1x JP",
+    // 美国热门节点：按 2026-12-28 隔离实测成功率与首字节延迟排序（LA03 4/4 ~760ms、NY01/02 4/4 ~1.1s、
+    // LA02 2/4、LA01 1/4、费城 0/4 排在 TAG 队尾，fallback 会在异常时自动跳过）。
+    "TAG-🇺🇸 美国-洛杉矶 03丨1x US",
     "TAG-🇺🇸 美国-纽约 01丨1x US",
     "TAG-🇺🇸 美国-纽约 02丨1x US",
+    "TAG-🇺🇸 美国-洛杉矶 02丨1x US",
+    "TAG-🇺🇸 美国-洛杉矶 01丨1x US",
+    "TAG-🇺🇸 美国-费城丨1x US",
+];
+
+/**
+ * tagss 浏览池的非 TAG 逃生节点上限与优选顺序：
+ * 只保留少量健康、低延迟的 LXY 非香港 BGP 节点作跨机场逃生，避免将全部 20+ LXY 节点塞进 tagss浏览。
+ */
+export const TAGSS_BROWSE_BACKUP_MAX = 6;
+
+export const TAGSS_BROWSE_BACKUP_PREFERRED: readonly string[] = [
+    "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
+    "LXY-🇸🇬新加坡高速03|BGP|CTCUCM",
+    "LXY-🇯🇵日本专线02|BGP|流媒体",
+    "LXY-🇯🇵日本高速02|BGP|CUCM",
+    "LXY-🇯🇵日本高速03|BGP|CUCM",
+    "LXY-🇯🇵日本高速05|BGP|CUCM",
+    "LXY-🇯🇵日本专线03|BGP|流媒体",
+    "LXY-🇸🇬新加坡高速04|BGP|CTCUCM",
+    "LXY-🇸🇬新加坡高速05|BGP|CTCUCM",
+    "LXY-🇯🇵日本高速01|BGP|CUCM",
 ];
 
 /**

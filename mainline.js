@@ -73,7 +73,7 @@ https://github.com/powerfullz/override-rules
   });
 
   // src/constants.ts
-  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, URNETWORK_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, TAGSS_BROWSE_MEASURED_ORDER, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
+  var NODE_SUFFIX, CDN_URL, SPEEDTEST_URL, REJECT_TARGET, LOW_COST_NODE_MATCHER, TAGSS_NODE_PREFIX, URNETWORK_NODE_PREFIX, TAGSS_MEASURED_ORDER, TAGSS_EXCLUDED_NODES, TAGSS_BROWSE_EXCLUDED_NODES, TAGSS_BROWSE_MEASURED_ORDER, TAGSS_BROWSE_BACKUP_MAX, TAGSS_BROWSE_BACKUP_PREFERRED, DOWNLOAD_HOSTS, PROXY_GROUPS, countriesMeta;
   var init_constants = __esm({
     "src/constants.ts"() {
       "use strict";
@@ -126,6 +126,10 @@ https://github.com/powerfullz/override-rules
         // 实验节点：不稳定，不进自动池
         "TAG-🇺🇸 美国-实验节点丨1x US"
       ];
+      TAGSS_BROWSE_EXCLUDED_NODES = [
+        "TAG-🇩🇪 德国丨1x DE",
+        "TAG-🇺🇸 美国-实验节点丨1x US"
+      ];
       TAGSS_BROWSE_MEASURED_ORDER = [
         "TAG-🇭🇰 香港家宽 01丨1x HK",
         "TAG-🇸🇬 新加坡 03丨1x SG",
@@ -137,8 +141,32 @@ https://github.com/powerfullz/override-rules
         "TAG-🇭🇰 香港 03丨1x HK",
         "TAG-🇭🇰 香港家宽 03丨1x HK",
         "TAG-🇭🇰 香港家宽 02丨1x HK",
+        // 日本 03/02/01：2026-12-28 隔离实测 4/4（apple/example ~415–509ms），仅用于普通浏览；
+        // AI/Google 仍由 TAGSS_EXCLUDED_NODES 严格排除。
+        "TAG-🇯🇵 日本 03丨1x JP",
+        "TAG-🇯🇵 日本 02丨1x JP",
+        "TAG-🇯🇵 日本 01丨1x JP",
+        // 美国热门节点：按 2026-12-28 隔离实测成功率与首字节延迟排序（LA03 4/4 ~760ms、NY01/02 4/4 ~1.1s、
+        // LA02 2/4、LA01 1/4、费城 0/4 排在 TAG 队尾，fallback 会在异常时自动跳过）。
+        "TAG-🇺🇸 美国-洛杉矶 03丨1x US",
         "TAG-🇺🇸 美国-纽约 01丨1x US",
-        "TAG-🇺🇸 美国-纽约 02丨1x US"
+        "TAG-🇺🇸 美国-纽约 02丨1x US",
+        "TAG-🇺🇸 美国-洛杉矶 02丨1x US",
+        "TAG-🇺🇸 美国-洛杉矶 01丨1x US",
+        "TAG-🇺🇸 美国-费城丨1x US"
+      ];
+      TAGSS_BROWSE_BACKUP_MAX = 6;
+      TAGSS_BROWSE_BACKUP_PREFERRED = [
+        "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
+        "LXY-🇸🇬新加坡高速03|BGP|CTCUCM",
+        "LXY-🇯🇵日本专线02|BGP|流媒体",
+        "LXY-🇯🇵日本高速02|BGP|CUCM",
+        "LXY-🇯🇵日本高速03|BGP|CUCM",
+        "LXY-🇯🇵日本高速05|BGP|CUCM",
+        "LXY-🇯🇵日本专线03|BGP|流媒体",
+        "LXY-🇸🇬新加坡高速04|BGP|CTCUCM",
+        "LXY-🇸🇬新加坡高速05|BGP|CTCUCM",
+        "LXY-🇯🇵日本高速01|BGP|CUCM"
       ];
       DOWNLOAD_HOSTS = [
         // GitHub：release 资源 / LFS / tarball（网页浏览仍走 GEOSITE,github）
@@ -616,8 +644,19 @@ https://github.com/powerfullz/override-rules
   }
   function buildTagssBrowsePool(tagssNodes) {
     const available = new Set(tagssNodes.map((n) => n.name));
-    const excluded = new Set(TAGSS_EXCLUDED_NODES);
+    const excluded = new Set(TAGSS_BROWSE_EXCLUDED_NODES);
     return TAGSS_BROWSE_MEASURED_ORDER.filter((name) => available.has(name) && !excluded.has(name));
+  }
+  function buildTagssBrowseBackups(generalBackups) {
+    if (generalBackups.length === 0) return [];
+    if (generalBackups.length === 1 && generalBackups[0] === REJECT_TARGET) {
+      return [REJECT_TARGET];
+    }
+    const nonDegraded = generalBackups.filter((name) => lxyRank(name) < 2);
+    const pool = nonDegraded.length > 0 ? nonDegraded : generalBackups;
+    return [...pool].sort(
+      (a, b) => lxyRank(a) - lxyRank(b) || (TAGSS_BROWSE_BACKUP_RANK.get(a) ?? Number.MAX_SAFE_INTEGER) - (TAGSS_BROWSE_BACKUP_RANK.get(b) ?? Number.MAX_SAFE_INTEGER)
+    ).slice(0, TAGSS_BROWSE_BACKUP_MAX);
   }
   function buildDownloadMembers(nodes) {
     return nodes.filter((node) => !/bkup/i.test(node.name || "")).map((node) => node.name).filter(isNotNull).filter((name) => name.startsWith("LXY-")).sort(
@@ -808,7 +847,12 @@ https://github.com/powerfullz/override-rules
         timeout: 5e3,
         "max-failed-times": 2,
         lazy: true,
-        proxies: [.../* @__PURE__ */ new Set([...tagssBrowseOrdered, ...generalPool(true)])]
+        proxies: [
+          .../* @__PURE__ */ new Set([
+            ...tagssBrowseOrdered,
+            ...buildTagssBrowseBackups(generalPool(true))
+          ])
+        ]
       } : null,
       // 5. AI服务：默认使用 AI故障转移；手选候选也只列安全池里的具体节点，
       //    不再挂“美国节点”等地区组（组内会包含已知送中节点，成为绕过排除的路径）。
@@ -1041,7 +1085,7 @@ https://github.com/powerfullz/override-rules
     const finalGroups = groups.filter(isNotNull);
     return browseTagss ? orderGroupsByPurpose(finalGroups) : finalGroups;
   }
-  var TAGSS_EXCLUDED_SET, TAGSS_MAX_MEMBERS, DOWNLOAD_BULK_RANK, PURPOSE_RANK, REGION_CLUSTER_RANK;
+  var TAGSS_EXCLUDED_SET, TAGSS_MAX_MEMBERS, TAGSS_BROWSE_BACKUP_RANK, DOWNLOAD_BULK_RANK, PURPOSE_RANK, REGION_CLUSTER_RANK;
   var init_proxy_groups = __esm({
     "src/proxy_groups.ts"() {
       "use strict";
@@ -1051,6 +1095,9 @@ https://github.com/powerfullz/override-rules
       init_node_policy();
       TAGSS_EXCLUDED_SET = new Set(TAGSS_EXCLUDED_NODES.map((name) => name.trim()));
       TAGSS_MAX_MEMBERS = 20;
+      TAGSS_BROWSE_BACKUP_RANK = new Map(
+        TAGSS_BROWSE_BACKUP_PREFERRED.map((name, index) => [name, index])
+      );
       DOWNLOAD_BULK_RANK = new Map(
         [
           "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",

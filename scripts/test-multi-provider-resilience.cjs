@@ -76,7 +76,10 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         const concrete = new Set(config.proxies.map((node) => node.name));
         if (args.browse) {
             const browse = g.get("tagss浏览");
-            assert.deepEqual([...browse.proxies], [TAG, ...g.get("故障转移").proxies], `${file}: browse must append generalPool(true) concrete backups`);
+            const nonTagBrowse = browse.proxies.filter((n) => !n.startsWith("TAG-"));
+            assert.ok(nonTagBrowse.length > 0 && nonTagBrowse.length <= 6, `${file}: browse backups must be bounded (1..6)`);
+            assert.ok(nonTagBrowse.every((n) => g.get("故障转移").proxies.includes(n)), `${file}: browse backups must come from concrete ordinary fallback pool`);
+            assert.ok(!browse.proxies.includes(UNVERIFIED), `${file}: browse backups should exclude degraded LXY when healthy backups exist`);
             assert.ok(!browse.proxies.includes(HK), "browse backups must retain ordinary fallback HK exclusion");
         }
         for (const name of ["tagss专线", "tagss高倍率"]) {

@@ -12,8 +12,11 @@ const TAG_HK01 = "TAG-🇭🇰 香港 03丨1x HK"; // 独立浏览池实测首�
 const TAG_SG = "TAG-🇸🇬 新加坡 03丨1x SG"; // 浏览池第二梯队，按实测原序
 const TAG_SG02 = "TAG-🇸🇬 新加坡 02丨1x SG";
 const TAG_SG01 = "TAG-🇸🇬 新加坡 01丨1x SG";
-const TAG_US = "TAG-🇺🇸 美国-洛杉矶 04丨1x US"; // 欧美后排
-const TAG_TOR = "TAG-🇯🇵 日本 02丨1x JP";
+const TAG_US = "TAG-🇺🇸 美国-洛杉矶 04丨1x US"; // 不在浏览白名单，仅保留手选/AI
+const TAG_US_LA03 = "TAG-🇺🇸 美国-洛杉矶 03丨1x US";
+const TAG_US_NY01 = "TAG-🇺🇸 美国-纽约 01丨1x US";
+const TAG_US_PHL = "TAG-🇺🇸 美国-费城丨1x US";
+const TAG_JP02 = "TAG-🇯🇵 日本 02丨1x JP"; // AI/Google 仍排除（Tor 段），普通浏览允许
 const TAG_DE = "TAG-🇩🇪 德国丨1x DE";
 // 浏览组独立健康探针：小型公开 HTTPS 端点（68B / 200），非 Google / 非 Cloudflare 挑战目标。
 const BROWSE_PROBE = "https://www.apple.com/library/test/success.html";
@@ -80,8 +83,11 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         mk(TAG_SG),
         mk(TAG_SG02),
         mk(TAG_SG01),
+        mk(TAG_JP02),
         mk(TAG_US),
-        mk(TAG_TOR),
+        mk(TAG_US_LA03),
+        mk(TAG_US_NY01),
+        mk(TAG_US_PHL),
         mk(TAG_DE),
     ];
 
@@ -180,13 +186,61 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     assert.equal(tagssBrowse.type, "fallback", `${file}: tagss浏览 必须是 fallback`);
     assert.deepEqual(
         [...tagssBrowse.proxies],
-        [TAG_SG, TAG_SG02, TAG_SG01, TAG_HK01, ...group(browse, "故障转移").proxies],
-        `${file}: tagss浏览 must retain TAG order and append ordinary concrete backups`
+        [
+            TAG_SG,
+            TAG_SG02,
+            TAG_SG01,
+            TAG_HK01,
+            TAG_JP02,
+            TAG_US_LA03,
+            TAG_US_NY01,
+            TAG_US_PHL,
+            LXY_LOW,
+        ],
+        `${file}: tagss浏览 must retain TAG browse order (incl. JP/US) and append curated non-degraded LXY backups`
     );
+    // ── tagss浏览 LXY 备份瘦身契约：最多 6 个优选健康节点，不含 degraded/多余低倍率 ──
+    {
+        const manyLxy = [
+            "LXY-🇺🇸美国01|流媒体|0.1x",
+            "LXY-🇺🇸美国02|流媒体|0.1x",
+            "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x",
+            "LXY-🇬🇧英国伦敦01|流媒体|0.1x",
+            "LXY-🇸🇬新加坡高速01|BGP|CTCUCM", // degraded
+            "LXY-🇯🇵日本专线01|BGP|流媒体", // degraded
+            "LXY-🇸🇬新加坡高速04|BGP|CTCUCM",
+            "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
+            "LXY-🇸🇬新加坡高速03|BGP|CTCUCM",
+            "LXY-🇯🇵日本专线02|BGP|流媒体",
+            "LXY-🇯🇵日本高速02|BGP|CUCM",
+            "LXY-🇯🇵日本高速03|BGP|CUCM",
+            "LXY-🇯🇵日本高速05|BGP|CUCM",
+        ];
+        const trimmed = render(file, [mk(TAG_SG), ...manyLxy.map(mk)], { browse: "tagss" });
+        const trimmedBackups = group(trimmed, "tagss浏览").proxies.filter((n) => !n.startsWith("TAG-"));
+        assert.deepEqual(
+            [...trimmedBackups],
+            [
+                "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
+                "LXY-🇸🇬新加坡高速03|BGP|CTCUCM",
+                "LXY-🇯🇵日本专线02|BGP|流媒体",
+                "LXY-🇯🇵日本高速02|BGP|CUCM",
+                "LXY-🇯🇵日本高速03|BGP|CUCM",
+                "LXY-🇯🇵日本高速05|BGP|CUCM",
+            ],
+            `${file}: tagss浏览 LXY 备份未按优选健康 Top 6 裁剪`
+        );
+    }
     assert.ok(group(browse, "tagss专线").proxies.includes(TAG_US));
     assert.ok(
-        !tagssBrowse.proxies.includes(TAG_TOR) && !tagssBrowse.proxies.includes(TAG_DE),
+        !tagssBrowse.proxies.includes(TAG_DE),
         `${file}: tagss浏览 含排除节点`
+    );
+    // AI/Google 不受浏览池放开日本 01/02/03 的影响：仍严格排除 JP 02，且以实测首选 SG03 开头。
+    assert.ok(
+        !group(browse, "AI故障转移").proxies.includes(TAG_JP02) &&
+            !group(browse, "Google故障转移").proxies.includes(TAG_JP02),
+        `${file}: AI/Google 池误纳入了日本 Tor 排除节点`
     );
     // 浏览组探针必须是小型公开 HTTPS 端点，且不能是 Google / Cloudflare 挑战目标。
     assert.equal(tagssBrowse.url, BROWSE_PROBE, `${file}: tagss浏览 健康探针不是约定端点`);

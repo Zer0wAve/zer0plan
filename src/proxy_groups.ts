@@ -4,6 +4,9 @@ import {
     NODE_SUFFIX,
     PROXY_GROUPS,
     REJECT_TARGET,
+    TAGSS_BROWSE_BACKUP_MAX,
+    TAGSS_BROWSE_BACKUP_PREFERRED,
+    TAGSS_BROWSE_EXCLUDED_NODES,
     TAGSS_BROWSE_MEASURED_ORDER,
     TAGSS_EXCLUDED_NODES,
     TAGSS_MEASURED_ORDER,
@@ -100,13 +103,38 @@ export function buildTagssPool(tagssNodes: ProxyNode[]): string[] {
 }
 
 /**
- * tagss 浏览池：只收通过浏览验证的名单，不用未验证节点补位。
+ * tagss 浏览池：按浏览白名单与浏览排除名单筛选（不复用 AI/Google 的日本 Tor 排除）。
  * AI/Google 继续使用独立口径；Discord 随日常选择代理。
  */
 export function buildTagssBrowsePool(tagssNodes: ProxyNode[]): string[] {
     const available = new Set(tagssNodes.map((n) => n.name));
-    const excluded = new Set(TAGSS_EXCLUDED_NODES);
+    const excluded = new Set(TAGSS_BROWSE_EXCLUDED_NODES);
     return TAGSS_BROWSE_MEASURED_ORDER.filter((name) => available.has(name) && !excluded.has(name));
+}
+
+const TAGSS_BROWSE_BACKUP_RANK = new Map(
+    TAGSS_BROWSE_BACKUP_PREFERRED.map((name, index) => [name, index])
+);
+
+/**
+ * tagss浏览 组的非 TAG 逃生候选：从普通故障转移池（已去香港、隔离、TAG、UR）里
+ * 精选至多 TAGSS_BROWSE_BACKUP_MAX 个较优节点；默认排除 degraded，仅全员降级时才兜底。
+ */
+export function buildTagssBrowseBackups(generalBackups: string[]): string[] {
+    if (generalBackups.length === 0) return [];
+    if (generalBackups.length === 1 && generalBackups[0] === REJECT_TARGET) {
+        return [REJECT_TARGET];
+    }
+    const nonDegraded = generalBackups.filter((name) => lxyRank(name) < 2);
+    const pool = nonDegraded.length > 0 ? nonDegraded : generalBackups;
+    return [...pool]
+        .sort(
+            (a, b) =>
+                lxyRank(a) - lxyRank(b) ||
+                (TAGSS_BROWSE_BACKUP_RANK.get(a) ?? Number.MAX_SAFE_INTEGER) -
+                    (TAGSS_BROWSE_BACKUP_RANK.get(b) ?? Number.MAX_SAFE_INTEGER)
+        )
+        .slice(0, TAGSS_BROWSE_BACKUP_MAX);
 }
 
 // Low-rate outlets that reached both YouTube and the download probe, followed by normal LXY.
@@ -456,7 +484,12 @@ export function buildProxyGroups({
                   timeout: 5000,
                   "max-failed-times": 2,
                   lazy: true,
-                  proxies: [...new Set([...tagssBrowseOrdered, ...generalPool(true)])],
+                  proxies: [
+                      ...new Set([
+                          ...tagssBrowseOrdered,
+                          ...buildTagssBrowseBackups(generalPool(true)),
+                      ]),
+                  ],
               }
             : null,
         // 5. AI服务：默认使用 AI故障转移；手选候选也只列安全池里的具体节点，
