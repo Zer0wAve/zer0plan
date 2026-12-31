@@ -137,6 +137,41 @@ export function buildTagssBrowseBackups(generalBackups: string[]): string[] {
         .slice(0, TAGSS_BROWSE_BACKUP_MAX);
 }
 
+// YouTube / streaming outlets: prioritize healthy low-latency SG BGP, then JP BGP/streaming, then HK.
+// Low-rate US/UK streaming nodes (0.01x/0.1x) stay in 下载专用 for bulk downloads, not at the front of Video.
+const VIDEO_PREFERRED_ORDER: readonly string[] = [
+    "LXY-🇸🇬新加坡高速03|BGP|CTCUCM",
+    "LXY-🇸🇬新加坡高速05|BGP|CTCUCM",
+    "LXY-🇸🇬新加坡高速04|BGP|CTCUCM",
+    "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
+    "LXY-🇯🇵日本高速05|BGP|CUCM",
+    "LXY-🇯🇵日本高速03|BGP|CUCM",
+    "LXY-🇯🇵日本高速02|BGP|CUCM",
+    "LXY-🇯🇵日本高速01|BGP|CUCM",
+    "LXY-🇯🇵日本专线04|BGP|流媒体",
+    "LXY-🇭🇰香港高速03|BGP|CMCU",
+    "LXY-🇭🇰香港高速04|BGP|CMCU",
+    "LXY-🇭🇰香港高速05|BGP|CMCU",
+];
+const VIDEO_PREFERRED_RANK = new Map(VIDEO_PREFERRED_ORDER.map((name, index) => [name, index]));
+
+/**
+ * `Video` 组成员：只取 LXY 常规节点（新加坡 BGP 优先，其次日本/香港），**不含 tagss**。
+ */
+export function buildVideoMembers(nodes: ProxyNode[]): string[] {
+    return nodes
+        .filter((node) => !/bkup/i.test(node.name || ""))
+        .map((node) => node.name)
+        .filter(isNotNull)
+        .filter((name) => name.startsWith("LXY-"))
+        .sort(
+            (a, b) =>
+                lxyRank(a) - lxyRank(b) ||
+                (VIDEO_PREFERRED_RANK.get(a) ?? Infinity) - (VIDEO_PREFERRED_RANK.get(b) ?? Infinity)
+        )
+        .slice(0, 12);
+}
+
 // Low-rate outlets that reached both YouTube and the download probe, followed by normal LXY.
 const DOWNLOAD_BULK_RANK = new Map(
     [
@@ -419,8 +454,8 @@ export function buildProxyGroups({
         ];
         return pool.length ? pool.sort((a, b) => lxyRank(a) - lxyRank(b)) : [REJECT_TARGET];
     };
-    // Video 与 下载专用 共用同一份低倍率 LXY 名单；口径唯一实现在 buildDownloadMembers()。
-    const bulkMembers = downloadMembers;
+    // Video 独立按低延迟新加坡 BGP → 日本 → 香港排序，不再复用 下载专用 的低倍率美/英前置顺序。
+    const bulkMembers = buildVideoMembers(nonLandingNodes);
 
     const groups: Array<ProxyGroup | null> = [
         // 1. 选择代理

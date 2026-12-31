@@ -111,6 +111,33 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
     );
     assert.ok(!download.proxies.includes(LXY_DEAD), `${file}: 下载专用 含不可达节点`);
     assert.equal(download.proxies[0], LXY_LOW, `${file}: 下载专用 低倍率节点未置顶`);
+    // ── Video 独立排序契约：新加坡 BGP 优先，不把低倍率美国流媒体置顶 ────────────
+    {
+        const LXY_SG03 = "LXY-🇸🇬新加坡高速03|BGP|CTCUCM";
+        const LXY_SG02 = "LXY-🇸🇬新加坡高速02|BGP|CTCUCM";
+        const LXY_JP05 = "LXY-🇯🇵日本高速05|BGP|CUCM";
+        const LXY_US01_LOW = "LXY-🇺🇸美国洛杉矶01|流媒体|0.01x";
+        const LXY_UK02_LOW = "LXY-🇬🇧英国伦敦02|流媒体|0.1x";
+        const videoCheck = render(file, [
+            mk(LXY_LOW),
+            mk(LXY_US01_LOW),
+            mk(LXY_UK02_LOW),
+            mk(LXY_JP05),
+            mk(LXY_SG02),
+            mk(LXY_SG03),
+            mk(TAG_SG),
+        ]);
+        assert.deepEqual(
+            [...group(videoCheck, "Video").proxies.slice(0, 3)],
+            [LXY_SG03, LXY_SG02, LXY_JP05],
+            `${file}: Video 未按新加坡 BGP → 日本优先排序`
+        );
+        assert.equal(
+            group(videoCheck, "下载专用").proxies[0],
+            LXY_LOW,
+            `${file}: 下载专用 低倍率优先序被 Video 改动波及`
+        );
+    }
     for (const rule of DOWNLOAD_RULES) {
         const at = base.rules.indexOf(rule);
         assert.ok(at >= 0, `${file}: 缺少下载规则 ${rule}`);
@@ -218,16 +245,30 @@ for (const file of ["mainline.js", "mainline.min.js"]) {
         ];
         const trimmed = render(file, [mk(TAG_SG), ...manyLxy.map(mk)], { browse: "tagss" });
         const trimmedBackups = group(trimmed, "tagss浏览").proxies.filter((n) => !n.startsWith("TAG-"));
+        const grades = require("../src/lxy-health.json");
+        const rank = (name) => (grades[name] === "healthy" ? 0 : grades[name] === "degraded" ? 2 : 1);
+        const preferred = [
+            "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
+            "LXY-🇸🇬新加坡高速03|BGP|CTCUCM",
+            "LXY-🇯🇵日本专线02|BGP|流媒体",
+            "LXY-🇯🇵日本高速02|BGP|CUCM",
+            "LXY-🇯🇵日本高速03|BGP|CUCM",
+            "LXY-🇯🇵日本高速05|BGP|CUCM",
+            "LXY-🇯🇵日本专线03|BGP|流媒体",
+            "LXY-🇸🇬新加坡高速04|BGP|CTCUCM",
+        ];
+        const expectedBackups = manyLxy
+            .filter((n) => rank(n) < 2)
+            .sort(
+                (a, b) =>
+                    rank(a) - rank(b) ||
+                    (preferred.includes(a) ? preferred.indexOf(a) : Infinity) -
+                        (preferred.includes(b) ? preferred.indexOf(b) : Infinity)
+            )
+            .slice(0, 6);
         assert.deepEqual(
             [...trimmedBackups],
-            [
-                "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
-                "LXY-🇸🇬新加坡高速03|BGP|CTCUCM",
-                "LXY-🇯🇵日本专线02|BGP|流媒体",
-                "LXY-🇯🇵日本高速02|BGP|CUCM",
-                "LXY-🇯🇵日本高速03|BGP|CUCM",
-                "LXY-🇯🇵日本高速05|BGP|CUCM",
-            ],
+            expectedBackups,
             `${file}: tagss浏览 LXY 备份未按优选健康 Top 6 裁剪`
         );
     }

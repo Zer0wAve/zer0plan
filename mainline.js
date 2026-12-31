@@ -657,6 +657,11 @@ https://github.com/powerfullz/override-rules
       (a, b) => lxyRank(a) - lxyRank(b) || (TAGSS_BROWSE_BACKUP_RANK.get(a) ?? Number.MAX_SAFE_INTEGER) - (TAGSS_BROWSE_BACKUP_RANK.get(b) ?? Number.MAX_SAFE_INTEGER)
     ).slice(0, TAGSS_BROWSE_BACKUP_MAX);
   }
+  function buildVideoMembers(nodes) {
+    return nodes.filter((node) => !/bkup/i.test(node.name || "")).map((node) => node.name).filter(isNotNull).filter((name) => name.startsWith("LXY-")).sort(
+      (a, b) => lxyRank(a) - lxyRank(b) || (VIDEO_PREFERRED_RANK.get(a) ?? Infinity) - (VIDEO_PREFERRED_RANK.get(b) ?? Infinity)
+    ).slice(0, 12);
+  }
   function buildDownloadMembers(nodes) {
     return nodes.filter((node) => !/bkup/i.test(node.name || "")).map((node) => node.name).filter(isNotNull).filter((name) => name.startsWith("LXY-")).sort(
       (a, b) => lxyRank(a) - lxyRank(b) || (DOWNLOAD_BULK_RANK.get(a) ?? Infinity) - (DOWNLOAD_BULK_RANK.get(b) ?? Infinity)
@@ -787,7 +792,7 @@ https://github.com/powerfullz/override-rules
       ];
       return pool.length ? pool.sort((a, b) => lxyRank(a) - lxyRank(b)) : [REJECT_TARGET];
     };
-    const bulkMembers = downloadMembers;
+    const bulkMembers = buildVideoMembers(nonLandingNodes);
     const groups = [
       // 1. 选择代理
       {
@@ -1084,7 +1089,7 @@ https://github.com/powerfullz/override-rules
     const finalGroups = groups.filter(isNotNull);
     return browseTagss ? orderGroupsByPurpose(finalGroups) : finalGroups;
   }
-  var TAGSS_EXCLUDED_SET, TAGSS_MAX_MEMBERS, TAGSS_BROWSE_BACKUP_RANK, DOWNLOAD_BULK_RANK, PURPOSE_RANK, REGION_CLUSTER_RANK;
+  var TAGSS_EXCLUDED_SET, TAGSS_MAX_MEMBERS, TAGSS_BROWSE_BACKUP_RANK, VIDEO_PREFERRED_ORDER, VIDEO_PREFERRED_RANK, DOWNLOAD_BULK_RANK, PURPOSE_RANK, REGION_CLUSTER_RANK;
   var init_proxy_groups = __esm({
     "src/proxy_groups.ts"() {
       "use strict";
@@ -1097,6 +1102,21 @@ https://github.com/powerfullz/override-rules
       TAGSS_BROWSE_BACKUP_RANK = new Map(
         TAGSS_BROWSE_BACKUP_PREFERRED.map((name, index) => [name, index])
       );
+      VIDEO_PREFERRED_ORDER = [
+        "LXY-🇸🇬新加坡高速03|BGP|CTCUCM",
+        "LXY-🇸🇬新加坡高速05|BGP|CTCUCM",
+        "LXY-🇸🇬新加坡高速04|BGP|CTCUCM",
+        "LXY-🇸🇬新加坡高速02|BGP|CTCUCM",
+        "LXY-🇯🇵日本高速05|BGP|CUCM",
+        "LXY-🇯🇵日本高速03|BGP|CUCM",
+        "LXY-🇯🇵日本高速02|BGP|CUCM",
+        "LXY-🇯🇵日本高速01|BGP|CUCM",
+        "LXY-🇯🇵日本专线04|BGP|流媒体",
+        "LXY-🇭🇰香港高速03|BGP|CMCU",
+        "LXY-🇭🇰香港高速04|BGP|CMCU",
+        "LXY-🇭🇰香港高速05|BGP|CMCU"
+      ];
+      VIDEO_PREFERRED_RANK = new Map(VIDEO_PREFERRED_ORDER.map((name, index) => [name, index]));
       DOWNLOAD_BULK_RANK = new Map(
         [
           "LXY-🇺🇸美国洛杉矶02|流媒体|0.01x",
